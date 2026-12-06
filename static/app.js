@@ -287,58 +287,99 @@ function updateProgressSliderFill(pctValue) {
 }
 
 
-function setupPlayerSwipeToClose() {
-  let startY = 0;
-  let startX = 0;
-  let currentDy = 0;
-  let isTracking = false;
-  let isDraggingDown = false;
+function closePodcastDetail() {
+  podcastDetailOverlay.style.transition = "";
+  podcastDetailOverlay.style.transform = "";
+  podcastDetailOverlay.classList.add("hidden");
+}
 
-  playerOverlay.addEventListener("touchstart", function (event) {
-    if (event.touches.length !== 1 || playerOverlay.classList.contains("hidden")) {
+
+function attachSwipeGesture(element, options) {
+  if (!element) {
+    return;
+  }
+  const direction = options.direction || "down";
+  const threshold = options.threshold || 80;
+  const ignoreSelector = options.ignoreSelector || "";
+  const animateElement = options.animateElement || null;
+  const canStart = options.canStart || null;
+  const onTrigger = options.onTrigger;
+
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let currentDelta = 0;
+  let isTracking = false;
+  let isSwiping = false;
+
+  element.addEventListener("touchstart", function (event) {
+    if (event.touches.length !== 1) {
       isTracking = false;
       return;
     }
-    const target = event.target;
-    if (target && target.closest("#progress-slider, input, button, .queue-drag-handle, .queue-list")) {
+    if (canStart && !canStart()) {
       isTracking = false;
       return;
     }
-    if (playerOverlay.scrollTop > 4) {
+    if (ignoreSelector && event.target && event.target.closest(ignoreSelector)) {
       isTracking = false;
       return;
     }
-    startY = event.touches[0].clientY;
     startX = event.touches[0].clientX;
-    currentDy = 0;
+    startY = event.touches[0].clientY;
+    startTime = Date.now();
+    currentDelta = 0;
     isTracking = true;
-    isDraggingDown = false;
+    isSwiping = false;
   }, { passive: true });
 
-  playerOverlay.addEventListener("touchmove", function (event) {
+  element.addEventListener("touchmove", function (event) {
     if (!isTracking || event.touches.length !== 1) {
       return;
     }
     const touch = event.touches[0];
-    const dy = touch.clientY - startY;
     const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
 
-    if (!isDraggingDown) {
-      if (Math.abs(dy) < 10 && Math.abs(dx) < 10) {
+    let primary = 0;
+    let secondary = 0;
+    if (direction === "down") {
+      primary = dy;
+      secondary = Math.abs(dx);
+    } else if (direction === "up") {
+      primary = -dy;
+      secondary = Math.abs(dx);
+    } else if (direction === "right") {
+      primary = dx;
+      secondary = Math.abs(dy);
+    }
+
+    if (!isSwiping) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
         return;
       }
-      if (dy > 0 && dy > Math.abs(dx) * 1.2 && playerOverlay.scrollTop <= 4) {
-        isDraggingDown = true;
-        playerOverlay.style.transition = "none";
+      if (primary > 0 && primary > secondary * 1.25) {
+        isSwiping = true;
+        if (animateElement) {
+          animateElement.style.transition = "none";
+        }
       } else {
         isTracking = false;
         return;
       }
     }
 
-    currentDy = Math.max(0, dy);
-    playerOverlay.style.transform = "translateY(" + currentDy + "px)";
-    event.preventDefault();
+    currentDelta = Math.max(0, primary);
+    if (animateElement) {
+      if (direction === "right") {
+        animateElement.style.transform = "translateX(" + currentDelta + "px)";
+      } else if (direction === "down") {
+        animateElement.style.transform = "translateY(" + currentDelta + "px)";
+      }
+    }
+    if (event.cancelable) {
+      event.preventDefault();
+    }
   }, { passive: false });
 
   function finishSwipe() {
@@ -346,23 +387,133 @@ function setupPlayerSwipeToClose() {
       return;
     }
     isTracking = false;
-    if (!isDraggingDown) {
+    if (!isSwiping) {
       return;
     }
-    isDraggingDown = false;
-    playerOverlay.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
-    if (currentDy > 85) {
-      playerOverlay.style.transform = "translateY(100%)";
+    isSwiping = false;
+    const elapsed = Date.now() - startTime;
+    const isFastFlick = elapsed < 260 && currentDelta > 36;
+    const shouldTrigger = currentDelta > threshold || isFastFlick;
+
+    if (!animateElement) {
+      if (shouldTrigger && onTrigger) {
+        onTrigger();
+      }
+      return;
+    }
+
+    animateElement.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
+    if (shouldTrigger) {
+      if (direction === "right") {
+        animateElement.style.transform = "translateX(100%)";
+      } else {
+        animateElement.style.transform = "translateY(100%)";
+      }
       setTimeout(function () {
-        closeFullPlayer();
+        animateElement.style.transition = "";
+        animateElement.style.transform = "";
+        if (onTrigger) {
+          onTrigger();
+        }
       }, 200);
     } else {
-      playerOverlay.style.transform = "translateY(0)";
+      animateElement.style.transform = "translate3d(0, 0, 0)";
     }
   }
 
-  playerOverlay.addEventListener("touchend", finishSwipe);
-  playerOverlay.addEventListener("touchcancel", finishSwipe);
+  element.addEventListener("touchend", finishSwipe);
+  element.addEventListener("touchcancel", finishSwipe);
+}
+
+
+function setupNavigationSwipes() {
+  attachSwipeGesture(playerOverlay, {
+    direction: "down",
+    threshold: 85,
+    ignoreSelector: "#progress-slider, input, button, .queue-drag-handle, .queue-list",
+    animateElement: playerOverlay,
+    canStart: function () {
+      return !playerOverlay.classList.contains("hidden") && playerOverlay.scrollTop <= 4;
+    },
+    onTrigger: closeFullPlayer
+  });
+
+  attachSwipeGesture(podcastDetailOverlay, {
+    direction: "right",
+    threshold: 80,
+    ignoreSelector: "button, a, input",
+    animateElement: podcastDetailOverlay,
+    canStart: function () {
+      return !podcastDetailOverlay.classList.contains("hidden");
+    },
+    onTrigger: closePodcastDetail
+  });
+
+  attachSwipeGesture(miniPlayer, {
+    direction: "up",
+    threshold: 32,
+    ignoreSelector: "button",
+    canStart: function () {
+      return !miniPlayer.classList.contains("hidden") && Boolean(state.currentEpisode);
+    },
+    onTrigger: openFullPlayer
+  });
+
+  const voiceSheet = voiceSheetBackdrop.querySelector(".bottom-sheet");
+  attachSwipeGesture(voiceSheet, {
+    direction: "down",
+    threshold: 70,
+    ignoreSelector: "button, input, textarea",
+    animateElement: voiceSheet,
+    canStart: function () {
+      return !voiceSheetBackdrop.classList.contains("hidden");
+    },
+    onTrigger: function () {
+      closeVoiceSheet(true);
+    }
+  });
+
+  const writtenSheet = writtenSheetBackdrop.querySelector(".bottom-sheet");
+  attachSwipeGesture(writtenSheet, {
+    direction: "down",
+    threshold: 70,
+    ignoreSelector: "button, input, textarea",
+    animateElement: writtenSheet,
+    canStart: function () {
+      return !writtenSheetBackdrop.classList.contains("hidden");
+    },
+    onTrigger: function () {
+      closeWrittenNoteSheet(true);
+    }
+  });
+
+  const recSheet = recSheetBackdrop.querySelector(".bottom-sheet");
+  attachSwipeGesture(recSheet, {
+    direction: "down",
+    threshold: 70,
+    ignoreSelector: "button, input, textarea, .rec-recent-row, .rec-search-results",
+    animateElement: recSheet,
+    canStart: function () {
+      return !recSheetBackdrop.classList.contains("hidden");
+    },
+    onTrigger: function () {
+      recSheetBackdrop.classList.add("hidden");
+    }
+  });
+
+  const actionGroup = episodeActionBackdrop.querySelector(".glass-action-container");
+  attachSwipeGesture(actionGroup, {
+    direction: "down",
+    threshold: 55,
+    ignoreSelector: "button",
+    animateElement: actionGroup,
+    canStart: function () {
+      return !episodeActionBackdrop.classList.contains("hidden");
+    },
+    onTrigger: function () {
+      episodeActionBackdrop.classList.add("hidden");
+    }
+  });
 }
 
 
@@ -1265,6 +1416,9 @@ function renderSearchResults(results) {
 async function openPodcastDetail(podcast) {
   state.selectedPodcast = podcast;
   state.selectedEpisodes = [];
+  podcastDetailOverlay.style.transition = "";
+  podcastDetailOverlay.style.transform = "";
+  podcastDetailOverlay.scrollTop = 0;
   podcastDetailOverlay.classList.remove("hidden");
 
   detailArtwork.src = podcast.artwork || "/static/icon.svg";
@@ -2597,9 +2751,7 @@ function setupEventListeners() {
     searchSection.classList.add("hidden");
   });
 
-  backFromDetailBtn.addEventListener("click", function () {
-    podcastDetailOverlay.classList.add("hidden");
-  });
+  backFromDetailBtn.addEventListener("click", closePodcastDetail);
 
   toggleSavePodcastBtn.addEventListener("click", async function () {
     if (!state.selectedPodcast) {
@@ -2716,7 +2868,7 @@ function setupEventListeners() {
 
   miniOpenPlayerArea.addEventListener("click", openFullPlayer);
 
-  setupPlayerSwipeToClose();
+  setupNavigationSwipes();
 
   prevBtn.addEventListener("click", handlePrevTrack);
 
