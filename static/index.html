@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#000000" />
+  <title>Podcast Companion</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
+  <link rel="stylesheet" href="/static/style.css?v=14" />
+</head>
+<body>
+  <div id="app-shell">
+    <header id="sticky-top-nav" class="sticky-top-nav" aria-hidden="true">
+      <span id="sticky-nav-title" class="sticky-nav-title">Accueil</span>
+    </header>
+
+    <main id="main-content">
+      <!-- TAB 1: ACCUEIL -->
+      <section id="view-continue" class="tab-view active">
+        <header class="ios-header">
+          <div class="header-top-row">
+            <h1 class="large-title">Accueil</h1>
+          </div>
+        </header>
+
+        <div class="section-block">
+          <div class="section-header">
+            <h2>Mes dernières écoutes</h2>
+          </div>
+          <div id="history-swipe-row" class="swipe-row"></div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <h2>Selon vos goûts</h2>
+          </div>
+          <div id="suggestions-swipe-row" class="swipe-row"></div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <h2>Ma Bibliothèque</h2>
+          </div>
+          <div id="library-swipe-row" class="swipe-row"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DÉCOUVRIR -->
+      <section id="view-discover" class="tab-view">
+        <header class="ios-header">
+          <div class="header-top-row">
+            <h1 class="large-title">Découvrir</h1>
+          </div>
+          <form id="search-form" class="apple-search-bar">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
+            </svg>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Explorer"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+            />
+            <button id="clear-search-btn" type="button" class="clear-search-btn hidden" aria-label="Effacer">×</button>
+          </form>
+        </header>
+
+        <div id="search-section" class="section-block hidden">
+          <div class="section-header">
+            <h2>Résultats</h2>
+            <button id="close-search-btn" type="button" class="text-action-btn">Fermer</button>
+          </div>
+          <div id="search-results-list" class="podcast-list"></div>
+        </div>
+
+        <div id="categories-container" class="categories-container"></div>
+      </section>
+
+      <!-- TAB 3: NOTES -->
+      <section id="view-notes" class="tab-view">
+        <header class="ios-header">
+          <div class="header-top-row">
+            <h1 class="large-title">Notes</h1>
+            <button id="export-markdown-btn" type="button" class="text-action-btn">Copier Markdown</button>
+          </div>
+          <p class="header-subtitle">Uniquement ce que vous décidez de noter — vos questions vocales ne sont pas enregistrées ici.</p>
+        </header>
+
+        <div id="notes-empty-state" class="empty-state compact hidden">
+          <h2>Aucune note pour le moment</h2>
+          <p>Dites « Note… » au micro ou utilisez le ruban pour prendre une note écrite pendant l'écoute.</p>
+        </div>
+
+        <div id="notes-container" class="notes-container"></div>
+      </section>
+
+      <!-- TAB 4: PARTAGER -->
+      <section id="view-share" class="tab-view">
+        <header class="ios-header">
+          <div class="header-top-row">
+            <h1 class="large-title">Partager</h1>
+            <button id="add-rec-open-btn" type="button" class="text-action-btn">+ Conseiller</button>
+          </div>
+        </header>
+
+        <div class="section-block">
+          <div class="section-header">
+            <h2>Ce que mes amis ont écouté</h2>
+          </div>
+          <div id="friends-list" class="share-list"></div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <h2>Ce que je conseille à mes amis</h2>
+          </div>
+          <div id="my-recs-list" class="share-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Shared Podcast Detail Overlay -->
+    <div id="podcast-detail-overlay" class="detail-overlay hidden">
+      <div class="detail-overlay-inner">
+        <div class="detail-nav">
+          <button id="back-from-detail-btn" type="button" class="back-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            <span>Retour</span>
+          </button>
+          <div class="detail-nav-actions">
+            <button id="recommend-podcast-btn" type="button" class="save-pill-btn">Conseiller</button>
+            <button id="toggle-save-podcast-btn" type="button" class="save-pill-btn">+ Ajouter</button>
+          </div>
+        </div>
+
+        <div class="detail-hero">
+          <img id="detail-artwork" class="detail-artwork" src="" alt="" />
+          <h2 id="detail-title" class="detail-title"></h2>
+          <p id="detail-author" class="detail-author"></p>
+          <p id="detail-description" class="detail-description"></p>
+          <div class="detail-hero-actions">
+            <button id="play-latest-btn" type="button" class="apple-primary-btn">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+              <span>Dernier épisode</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <h3>Épisodes</h3>
+          <span id="episode-count-label" class="muted-label"></span>
+        </div>
+        <div id="episodes-list" class="episodes-list"></div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Apple Music Now Playing Overlay -->
+    <div id="player-overlay" class="player-overlay hidden">
+      <div id="ambient-backdrop" class="ambient-backdrop"></div>
+      <div class="player-overlay-inner">
+        <div class="player-top-bar">
+          <button id="collapse-player-btn" type="button" class="collapse-btn" aria-label="Réduire le lecteur">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <span class="player-top-label">En lecture</span>
+          <button id="player-share-btn" type="button" class="collapse-btn" aria-label="Conseiller à mes amis">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+              <polyline points="16 6 12 2 8 6"></polyline>
+              <line x1="12" y1="2" x2="12" y2="15"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="player-artwork-wrap">
+          <img id="player-artwork" class="player-artwork" src="" alt="" />
+        </div>
+
+        <div class="player-meta-row">
+          <div class="player-titles">
+            <h2 id="player-episode-title" class="player-episode-title"></h2>
+            <p id="player-podcast-title" class="player-podcast-title"></p>
+          </div>
+          <button id="speed-btn" type="button" class="speed-pill-btn">1×</button>
+        </div>
+
+        <div class="scrubber-block">
+          <input id="progress-slider" type="range" min="0" max="100" value="0" step="1" />
+          <div class="time-labels">
+            <span id="current-time-label">0:00</span>
+            <span id="remaining-time-label">-0:00</span>
+          </div>
+        </div>
+
+        <div class="transport-controls">
+          <button id="prev-btn" type="button" class="track-nav-btn" aria-label="Début ou épisode précédent">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <rect x="4" y="5" width="2.4" height="14" rx="1"></rect>
+              <polygon points="14 19 6 12 14 5 14 19"></polygon>
+              <polygon points="22 19 14 12 22 5 22 19"></polygon>
+            </svg>
+          </button>
+
+          <button id="rewind-btn" type="button" class="skip-pill-btn" aria-label="Reculer de 15 secondes">-15s</button>
+
+          <button id="play-pause-btn" type="button" class="main-play-btn" aria-label="Lecture ou pause">
+            <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="7 4 20 12 7 20 7 4"></polygon>
+            </svg>
+            <svg id="icon-pause" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+              <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+            </svg>
+          </button>
+
+          <button id="forward-btn" type="button" class="skip-pill-btn" aria-label="Avancer de 15 secondes">+15s</button>
+
+          <button id="next-btn" type="button" class="track-nav-btn" aria-label="Épisode suivant">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="2 19 10 12 2 5 2 19"></polygon>
+              <polygon points="10 19 18 12 10 5 10 19"></polygon>
+              <rect x="17.6" y="5" width="2.4" height="14" rx="1"></rect>
+            </svg>
+          </button>
+        </div>
+
+        <div class="runner-action-wrap">
+          <button id="player-mic-circle-btn" type="button" class="mic-circle-btn large" aria-label="Parler au micro">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+            </svg>
+          </button>
+          <span class="mic-caption">Appuyez pour poser une question ou dicter une note</span>
+
+          <button id="player-write-note-btn" type="button" class="written-note-ribbon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+            </svg>
+            <span>Prendre une note à l'écrit</span>
+          </button>
+        </div>
+
+        <div id="queue-section" class="queue-section">
+          <div class="section-header">
+            <h3>File d'attente</h3>
+            <button id="clear-queue-btn" type="button" class="text-action-btn hidden">Vider</button>
+          </div>
+          <div id="player-queue-list" class="queue-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Mini-Player + Enlarged Controls + Balanced 50/50 Actions -->
+    <div id="mini-player" class="mini-player hidden">
+      <div id="mini-open-player-area" class="mini-open-bar" role="button" tabindex="0">
+        <img id="mini-artwork" class="mini-artwork" src="" alt="" />
+        <div id="mini-episode-title" class="mini-title"></div>
+        <svg class="mini-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+          <polyline points="18 15 12 9 6 15"></polyline>
+        </svg>
+      </div>
+
+      <div class="mini-transport-row">
+        <button id="mini-prev-btn" type="button" class="mini-nav-btn" aria-label="Début ou précédent">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="4" y="5" width="2.4" height="14" rx="1"></rect>
+            <polygon points="14 19 6 12 14 5 14 19"></polygon>
+            <polygon points="22 19 14 12 22 5 22 19"></polygon>
+          </svg>
+        </button>
+
+        <button id="mini-rewind-btn" type="button" class="mini-skip-btn" aria-label="Reculer de 15 secondes">-15s</button>
+
+        <button id="mini-play-btn" type="button" class="mini-play-btn" aria-label="Lecture ou pause">
+          <svg id="mini-icon-play" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="7 4 20 12 7 20 7 4"></polygon>
+          </svg>
+          <svg id="mini-icon-pause" class="hidden" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+        </button>
+
+        <button id="mini-forward-btn" type="button" class="mini-skip-btn" aria-label="Avancer de 15 secondes">+15s</button>
+
+        <button id="mini-next-btn" type="button" class="mini-nav-btn" aria-label="Épisode suivant">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="2 19 10 12 2 5 2 19"></polygon>
+            <polygon points="10 19 18 12 10 5 10 19"></polygon>
+            <rect x="17.6" y="5" width="2.4" height="14" rx="1"></rect>
+          </svg>
+        </button>
+      </div>
+
+      <div class="mini-bottom-actions">
+        <button id="mini-write-note-btn" type="button" class="mini-half-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+          </svg>
+          <span>Note écrite</span>
+        </button>
+
+        <button id="mini-mic-circle-btn" type="button" class="mini-half-btn mic-half" aria-label="Parler au micro">
+          <span class="mic-inner-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+            </svg>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 4-tab Apple Music style bottom navigation -->
+    <nav class="tab-bar" aria-label="Navigation principale">
+      <button type="button" class="tab-btn active" data-tab="continue">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 10.5L12 3l9 7.5"></path>
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+        </svg>
+        <span>Accueil</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="discover">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+        </svg>
+        <span>Découvrir</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="notes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="8" y1="13" x2="16" y2="13"></line>
+          <line x1="8" y1="17" x2="13" y2="17"></line>
+        </svg>
+        <span>Notes</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="share">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span>Partager</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Instant Voice Listening Overlay (1-tap direct mic) -->
+  <div id="voice-sheet-backdrop" class="sheet-backdrop hidden">
+    <div class="bottom-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-header">
+        <span id="voice-timestamp-badge" class="timestamp-badge">00:00</span>
+        <h3 id="voice-status-title">Écoute en cours…</h3>
+        <button id="close-voice-sheet-btn" type="button" class="text-action-btn">Fermer</button>
+      </div>
+
+      <p id="voice-episode-subtitle" class="sheet-subtitle"></p>
+
+      <div class="voice-live-center">
+        <button id="voice-stop-send-btn" type="button" class="mic-circle-btn large listening" aria-label="Envoyer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+            <path d="M5 10a7 7 0 0 0 14 0"></path>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+          </svg>
+        </button>
+        <p id="voice-live-transcript" class="voice-live-transcript">Parlez naturellement — question ou « Note… »</p>
+      </div>
+
+      <div id="voice-reply-box" class="question-answer-box hidden"></div>
+
+      <div id="voice-fallback-row" class="voice-fallback-row">
+        <button id="voice-submit-text-btn" type="button" class="apple-primary-btn full-width hidden">Envoyer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quiet Written Note Bottom Sheet (for library / silent mode) -->
+  <div id="written-sheet-backdrop" class="sheet-backdrop hidden">
+    <div class="bottom-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-header">
+        <span id="written-timestamp-badge" class="timestamp-badge">00:00</span>
+        <h3>Note écrite</h3>
+        <button id="close-written-sheet-btn" type="button" class="text-action-btn">Annuler</button>
+      </div>
+
+      <p id="written-episode-subtitle" class="sheet-subtitle"></p>
+      <textarea id="written-note-textarea" rows="3" placeholder="Écrivez votre note en silence…"></textarea>
+      <button id="save-written-note-btn" type="button" class="apple-primary-btn full-width">
+        Enregistrer dans Notes et reprendre
+      </button>
+    </div>
+  </div>
+
+  <!-- Recommendation Modal Sheet -->
+  <div id="rec-sheet-backdrop" class="sheet-backdrop hidden">
+    <div class="bottom-sheet rec-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-header">
+        <h3>Conseiller à mes amis</h3>
+        <button id="close-rec-sheet-btn" type="button" class="text-action-btn">Annuler</button>
+      </div>
+
+      <div class="rec-section-label">Vos derniers podcasts écoutés</div>
+      <div id="rec-recent-row" class="rec-recent-row"></div>
+
+      <form id="rec-search-form" class="apple-search-bar rec-search-bar">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
+        </svg>
+        <input
+          id="rec-search-input"
+          type="search"
+          placeholder="Chercher un autre podcast…"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+        />
+      </form>
+      <div id="rec-search-results" class="rec-search-results hidden"></div>
+
+      <div id="rec-selected-preview" class="rec-selected-preview hidden">
+        <img id="rec-selected-art" src="" alt="" />
+        <div class="rec-selected-meta">
+          <div id="rec-selected-title" class="rec-selected-title"></div>
+          <a id="rec-selected-link" class="rec-selected-link" href="#" target="_blank" rel="noopener">Lien du podcast ↗</a>
+        </div>
+      </div>
+
+      <div class="rec-rating-row">
+        <span class="rec-section-label">Note</span>
+        <div id="rec-star-picker" class="star-picker" role="radiogroup" aria-label="Note sur 5 étoiles">
+          <button type="button" class="star-btn active" data-star="1">★</button>
+          <button type="button" class="star-btn active" data-star="2">★</button>
+          <button type="button" class="star-btn active" data-star="3">★</button>
+          <button type="button" class="star-btn active" data-star="4">★</button>
+          <button type="button" class="star-btn active" data-star="5">★</button>
+        </div>
+      </div>
+
+      <textarea id="rec-comment-input" rows="2" placeholder="Pourquoi tu le conseilles à tes amis…"></textarea>
+      <button id="save-rec-btn" type="button" class="apple-primary-btn full-width">Publier dans Partager</button>
+    </div>
+  </div>
+
+  <!-- Episode 3-dot Translucent iOS Action Menu -->
+  <div id="episode-action-backdrop" class="glass-action-backdrop hidden">
+    <div class="glass-action-container" role="dialog" aria-modal="true">
+      <div class="glass-action-group">
+        <div id="action-sheet-ep-title" class="glass-action-header">Épisode</div>
+        <button id="action-play-next-btn" type="button" class="glass-action-row">
+          <span>Lire ensuite</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="8" y1="6" x2="21" y2="6"></line>
+            <line x1="8" y1="12" x2="21" y2="12"></line>
+            <line x1="8" y1="18" x2="21" y2="18"></line>
+            <polygon points="3 4 6 6 3 8" fill="currentColor"></polygon>
+          </svg>
+        </button>
+        <button id="action-play-last-btn" type="button" class="glass-action-row">
+          <span>Ajouter à la fin</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="16" y2="6"></line>
+            <line x1="3" y1="12" x2="16" y2="12"></line>
+            <line x1="3" y1="18" x2="12" y2="18"></line>
+            <line x1="18" y1="14" x2="18" y2="20"></line>
+            <line x1="15" y1="17" x2="21" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+      <button id="close-action-sheet-btn" type="button" class="glass-cancel-btn">Annuler</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <audio id="audio-element" preload="metadata" playsinline></audio>
+
+  <script src="/static/app.js?v=14"></script>
+</body>
+</html>

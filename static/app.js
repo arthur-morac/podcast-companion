@@ -1,0 +1,2839 @@
+const state = {
+  activeTab: "continue",
+  library: [],
+  history: [],
+  suggestions: [],
+  categories: [],
+  discoverLoaded: false,
+  notes: [],
+  takeaways: {},
+  friendsActivity: [],
+  myRecommendations: [],
+  openPodcastDrawers: {},
+  openEpisodeDrawers: {},
+  selectedPodcast: null,
+  selectedEpisodes: [],
+  currentEpisode: null,
+  currentPodcast: null,
+  currentEpisodeList: [],
+  queue: [],
+  previousStack: [],
+  actionTarget: null,
+  playbackRates: [1, 1.25, 1.5, 2],
+  playbackRateIndex: 0,
+  isSeeking: false,
+  wasPlayingBeforeSheet: false,
+  pendingTimestampSeconds: 0,
+  sheetMode: "note",
+  speechRecognition: null,
+  voiceHistory: [],
+  followupTimerId: null,
+  voiceSessionActive: false,
+  voicePhase: "idle",
+  speechPauseTimerId: null,
+  consumedResultIndex: 0,
+  latestResultCount: 0,
+  isAssistantSpeaking: false,
+  currentReplyNormalized: "",
+  ttsBlobUrl: null,
+  soundContext: null,
+  recDraftPodcast: null,
+  recDraftRating: 5
+};
+
+const audioElement = document.getElementById("audio-element");
+const ttsAudioElement = new Audio();
+ttsAudioElement.playsInline = true;
+const toastElement = document.getElementById("toast");
+const stickyTopNav = document.getElementById("sticky-top-nav");
+const stickyNavTitle = document.getElementById("sticky-nav-title");
+
+const TAB_TITLES = {
+  continue: "Accueil",
+  discover: "Découvrir",
+  notes: "Notes",
+  share: "Partager"
+};
+
+const historySwipeRow = document.getElementById("history-swipe-row");
+const suggestionsSwipeRow = document.getElementById("suggestions-swipe-row");
+const librarySwipeRow = document.getElementById("library-swipe-row");
+
+const searchForm = document.getElementById("search-form");
+const searchInput = document.getElementById("search-input");
+const clearSearchBtn = document.getElementById("clear-search-btn");
+const closeSearchBtn = document.getElementById("close-search-btn");
+const searchSection = document.getElementById("search-section");
+const searchResultsList = document.getElementById("search-results-list");
+const categoriesContainer = document.getElementById("categories-container");
+
+const podcastDetailOverlay = document.getElementById("podcast-detail-overlay");
+const backFromDetailBtn = document.getElementById("back-from-detail-btn");
+const recommendPodcastBtn = document.getElementById("recommend-podcast-btn");
+const toggleSavePodcastBtn = document.getElementById("toggle-save-podcast-btn");
+const detailArtwork = document.getElementById("detail-artwork");
+const detailTitle = document.getElementById("detail-title");
+const detailAuthor = document.getElementById("detail-author");
+const detailDescription = document.getElementById("detail-description");
+const playLatestBtn = document.getElementById("play-latest-btn");
+const episodeCountLabel = document.getElementById("episode-count-label");
+const episodesList = document.getElementById("episodes-list");
+
+const playerOverlay = document.getElementById("player-overlay");
+const ambientBackdrop = document.getElementById("ambient-backdrop");
+const collapsePlayerBtn = document.getElementById("collapse-player-btn");
+const playerShareBtn = document.getElementById("player-share-btn");
+const playerArtwork = document.getElementById("player-artwork");
+const playerEpisodeTitle = document.getElementById("player-episode-title");
+const playerPodcastTitle = document.getElementById("player-podcast-title");
+const speedBtn = document.getElementById("speed-btn");
+const progressSlider = document.getElementById("progress-slider");
+const currentTimeLabel = document.getElementById("current-time-label");
+const remainingTimeLabel = document.getElementById("remaining-time-label");
+const prevBtn = document.getElementById("prev-btn");
+const rewindBtn = document.getElementById("rewind-btn");
+const forwardBtn = document.getElementById("forward-btn");
+const nextBtn = document.getElementById("next-btn");
+const playPauseBtn = document.getElementById("play-pause-btn");
+const iconPlay = document.getElementById("icon-play");
+const iconPause = document.getElementById("icon-pause");
+const playerMicCircleBtn = document.getElementById("player-mic-circle-btn");
+const playerWriteNoteBtn = document.getElementById("player-write-note-btn");
+const clearQueueBtn = document.getElementById("clear-queue-btn");
+const playerQueueList = document.getElementById("player-queue-list");
+
+const miniPlayer = document.getElementById("mini-player");
+const miniOpenPlayerArea = document.getElementById("mini-open-player-area");
+const miniArtwork = document.getElementById("mini-artwork");
+const miniEpisodeTitle = document.getElementById("mini-episode-title");
+const miniPrevBtn = document.getElementById("mini-prev-btn");
+const miniRewindBtn = document.getElementById("mini-rewind-btn");
+const miniPlayBtn = document.getElementById("mini-play-btn");
+const miniIconPlay = document.getElementById("mini-icon-play");
+const miniIconPause = document.getElementById("mini-icon-pause");
+const miniForwardBtn = document.getElementById("mini-forward-btn");
+const miniNextBtn = document.getElementById("mini-next-btn");
+const miniWriteNoteBtn = document.getElementById("mini-write-note-btn");
+const miniMicCircleBtn = document.getElementById("mini-mic-circle-btn");
+
+const notesEmptyState = document.getElementById("notes-empty-state");
+const notesContainer = document.getElementById("notes-container");
+const exportMarkdownBtn = document.getElementById("export-markdown-btn");
+
+const friendsList = document.getElementById("friends-list");
+const myRecsList = document.getElementById("my-recs-list");
+const addRecOpenBtn = document.getElementById("add-rec-open-btn");
+
+const voiceSheetBackdrop = document.getElementById("voice-sheet-backdrop");
+const voiceTimestampBadge = document.getElementById("voice-timestamp-badge");
+const voiceStatusTitle = document.getElementById("voice-status-title");
+const closeVoiceSheetBtn = document.getElementById("close-voice-sheet-btn");
+const voiceEpisodeSubtitle = document.getElementById("voice-episode-subtitle");
+const voiceStopSendBtn = document.getElementById("voice-stop-send-btn");
+const voiceLiveTranscript = document.getElementById("voice-live-transcript");
+const voiceReplyBox = document.getElementById("voice-reply-box");
+
+const writtenSheetBackdrop = document.getElementById("written-sheet-backdrop");
+const writtenTimestampBadge = document.getElementById("written-timestamp-badge");
+const closeWrittenSheetBtn = document.getElementById("close-written-sheet-btn");
+const writtenEpisodeSubtitle = document.getElementById("written-episode-subtitle");
+const writtenNoteTextarea = document.getElementById("written-note-textarea");
+const saveWrittenNoteBtn = document.getElementById("save-written-note-btn");
+
+const recSheetBackdrop = document.getElementById("rec-sheet-backdrop");
+const closeRecSheetBtn = document.getElementById("close-rec-sheet-btn");
+const recRecentRow = document.getElementById("rec-recent-row");
+const recSearchForm = document.getElementById("rec-search-form");
+const recSearchInput = document.getElementById("rec-search-input");
+const recSearchResults = document.getElementById("rec-search-results");
+const recSelectedPreview = document.getElementById("rec-selected-preview");
+const recSelectedArt = document.getElementById("rec-selected-art");
+const recSelectedTitle = document.getElementById("rec-selected-title");
+const recSelectedLink = document.getElementById("rec-selected-link");
+const recStarPicker = document.getElementById("rec-star-picker");
+const recCommentInput = document.getElementById("rec-comment-input");
+const saveRecBtn = document.getElementById("save-rec-btn");
+
+const episodeActionBackdrop = document.getElementById("episode-action-backdrop");
+const actionSheetEpTitle = document.getElementById("action-sheet-ep-title");
+const closeActionSheetBtn = document.getElementById("close-action-sheet-btn");
+const actionPlayNextBtn = document.getElementById("action-play-next-btn");
+const actionPlayLastBtn = document.getElementById("action-play-last-btn");
+
+const tabButtons = document.querySelectorAll(".tab-btn");
+const tabViews = document.querySelectorAll(".tab-view");
+
+
+function showToast(message) {
+  toastElement.textContent = message;
+  toastElement.classList.remove("hidden");
+  setTimeout(function () {
+    toastElement.classList.add("hidden");
+  }, 2400);
+}
+
+
+function formatTime(totalSeconds) {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) {
+    return "0:00";
+  }
+  const rounded = Math.floor(totalSeconds);
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const seconds = rounded % 60;
+  const secStr = seconds < 10 ? "0" + seconds : String(seconds);
+  if (hours > 0) {
+    const minStr = minutes < 10 ? "0" + minutes : String(minutes);
+    return hours + ":" + minStr + ":" + secStr;
+  }
+  return minutes + ":" + secStr;
+}
+
+
+function formatDateLabel(rawDate) {
+  if (!rawDate) {
+    return "";
+  }
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return rawDate;
+  }
+  return parsed.toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+
+function updateStickyNav() {
+  const activeTitle = document.querySelector(".tab-view.active .large-title");
+  let isScrolled = false;
+  if (activeTitle) {
+    const rect = activeTitle.getBoundingClientRect();
+    isScrolled = rect.top < 14;
+  } else {
+    const scrollPos = window.scrollY || document.documentElement.scrollTop || 0;
+    isScrolled = scrollPos > 34;
+  }
+
+  if (isScrolled) {
+    stickyTopNav.classList.add("scrolled");
+  } else {
+    stickyTopNav.classList.remove("scrolled");
+  }
+
+  const allLargeTitles = document.querySelectorAll(".tab-view .large-title");
+  for (let i = 0; i < allLargeTitles.length; i++) {
+    if (isScrolled) {
+      allLargeTitles[i].classList.add("faded");
+    } else {
+      allLargeTitles[i].classList.remove("faded");
+    }
+  }
+}
+
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  podcastDetailOverlay.classList.add("hidden");
+  stickyNavTitle.textContent = TAB_TITLES[tabName] || "Accueil";
+
+  for (let i = 0; i < tabButtons.length; i++) {
+    const btn = tabButtons[i];
+    if (btn.dataset.tab === tabName) {
+      btn.classList.add("active");
+    } else {
+      btn.classList.remove("active");
+    }
+  }
+  for (let j = 0; j < tabViews.length; j++) {
+    const view = tabViews[j];
+    if (view.id === "view-" + tabName) {
+      view.classList.add("active");
+    } else {
+      view.classList.remove("active");
+    }
+  }
+
+  window.scrollTo(0, 0);
+  updateStickyNav();
+
+  if (tabName === "discover" && !state.discoverLoaded) {
+    loadDiscoverCategories();
+  }
+}
+
+
+function openFullPlayer() {
+  if (!state.currentEpisode) {
+    return;
+  }
+  playerOverlay.classList.remove("hidden");
+  if (state.currentPodcast && state.currentPodcast.artwork) {
+    ambientBackdrop.style.backgroundImage = 'url("' + state.currentPodcast.artwork + '")';
+  }
+}
+
+
+function closeFullPlayer() {
+  playerOverlay.classList.add("hidden");
+}
+
+
+function updatePlayButtonsUI() {
+  const isPlaying = !audioElement.paused && !audioElement.ended;
+  if (isPlaying) {
+    iconPlay.classList.add("hidden");
+    iconPause.classList.remove("hidden");
+    miniIconPlay.classList.add("hidden");
+    miniIconPause.classList.remove("hidden");
+    playerArtwork.classList.add("is-playing");
+  } else {
+    iconPlay.classList.remove("hidden");
+    iconPause.classList.add("hidden");
+    miniIconPlay.classList.remove("hidden");
+    miniIconPause.classList.add("hidden");
+    playerArtwork.classList.remove("is-playing");
+  }
+}
+
+
+function updateMediaSession() {
+  if (!("mediaSession" in navigator) || !state.currentEpisode) {
+    return;
+  }
+  const artworkUrl = state.currentEpisode.artwork || (state.currentPodcast ? state.currentPodcast.artwork : "");
+  const artworkList = artworkUrl ? [{ src: artworkUrl, sizes: "512x512", type: "image/jpeg" }] : [];
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: state.currentEpisode.title,
+    artist: state.currentPodcast ? state.currentPodcast.title : "Podcast",
+    album: state.currentPodcast ? state.currentPodcast.author : "",
+    artwork: artworkList
+  });
+  navigator.mediaSession.setActionHandler("play", function () {
+    audioElement.play();
+  });
+  navigator.mediaSession.setActionHandler("pause", function () {
+    audioElement.pause();
+  });
+  navigator.mediaSession.setActionHandler("seekbackward", function () {
+    seekRelative(-15);
+  });
+  navigator.mediaSession.setActionHandler("seekforward", function () {
+    seekRelative(15);
+  });
+  navigator.mediaSession.setActionHandler("previoustrack", function () {
+    handlePrevTrack();
+  });
+  navigator.mediaSession.setActionHandler("nexttrack", function () {
+    handleNextTrack();
+  });
+}
+
+
+function findNextEpisodeForCurrent() {
+  if (!state.currentEpisode || state.currentEpisodeList.length === 0) {
+    return null;
+  }
+  for (let i = 0; i < state.currentEpisodeList.length; i++) {
+    if (state.currentEpisodeList[i].audio_url === state.currentEpisode.audio_url) {
+      if (i > 0) {
+        return state.currentEpisodeList[i - 1];
+      }
+      if (i + 1 < state.currentEpisodeList.length) {
+        return state.currentEpisodeList[i + 1];
+      }
+    }
+  }
+  return null;
+}
+
+
+async function syncHistoryToServer(isCompleted) {
+  if (!state.currentEpisode || !state.currentEpisode.audio_url) {
+    return;
+  }
+  const pos = Math.floor(audioElement.currentTime || 0);
+  const dur = Number.isFinite(audioElement.duration) ? Math.floor(audioElement.duration) : 0;
+  const completedFlag = Boolean(isCompleted) || (dur > 0 && pos / dur >= 0.95);
+  const nextEp = findNextEpisodeForCurrent();
+
+  const payload = {
+    audio_url: state.currentEpisode.audio_url,
+    episode_title: state.currentEpisode.title,
+    podcast_title: state.currentPodcast ? state.currentPodcast.title : "Podcast",
+    podcast_author: state.currentPodcast ? state.currentPodcast.author : "",
+    podcast_artwork: state.currentEpisode.artwork || (state.currentPodcast ? state.currentPodcast.artwork : ""),
+    feed_url: state.currentPodcast ? state.currentPodcast.feed_url : "",
+    position_seconds: pos,
+    duration_seconds: dur,
+    completed: completedFlag,
+    next_episode: nextEp
+  };
+
+  try {
+    await fetch("/api/history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    await loadHistory();
+  } catch (e) {}
+}
+
+
+async function loadQueue() {
+  try {
+    const response = await fetch("/api/queue");
+    const data = await response.json();
+    state.queue = data.items || [];
+    renderQueue();
+  } catch (e) {}
+}
+
+
+async function saveQueue() {
+  renderQueue();
+  try {
+    await fetch("/api/queue", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: state.queue })
+    });
+  } catch (e) {}
+}
+
+
+async function addToQueue(episode, podcast, positionMode) {
+  const queueEntry = {
+    episode: {
+      title: episode.title,
+      audio_url: episode.audio_url,
+      artwork: episode.artwork || (podcast ? podcast.artwork : ""),
+      duration: episode.duration || "",
+      pub_date: episode.pub_date || ""
+    },
+    podcast: {
+      title: podcast ? podcast.title : "Podcast",
+      author: podcast ? podcast.author : "",
+      artwork: podcast ? podcast.artwork : "",
+      feed_url: podcast ? podcast.feed_url : ""
+    }
+  };
+
+  if (positionMode === "top") {
+    state.queue.unshift(queueEntry);
+    showToast("Ajouté en haut de la file");
+  } else {
+    state.queue.push(queueEntry);
+    showToast("Ajouté en fin de file");
+  }
+  await saveQueue();
+}
+
+
+function attachQueueDragHandler(handle, row) {
+  handle.addEventListener("pointerdown", function (startEvent) {
+    startEvent.preventDefault();
+    if (handle.setPointerCapture) {
+      handle.setPointerCapture(startEvent.pointerId);
+    }
+    row.classList.add("dragging");
+
+    function onPointerMove(moveEvent) {
+      const clientY = moveEvent.clientY;
+      const allRows = playerQueueList.querySelectorAll(".queue-item");
+      for (let k = 0; k < allRows.length; k++) {
+        const candidate = allRows[k];
+        if (candidate === row) {
+          continue;
+        }
+        const rect = candidate.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (clientY < midY && candidate.compareDocumentPosition(row) === Node.DOCUMENT_POSITION_FOLLOWING) {
+          playerQueueList.insertBefore(row, candidate);
+          break;
+        }
+        if (clientY > midY && candidate.compareDocumentPosition(row) === Node.DOCUMENT_POSITION_PRECEDING) {
+          playerQueueList.insertBefore(row, candidate.nextSibling);
+          break;
+        }
+      }
+    }
+
+    async function onPointerUp() {
+      handle.removeEventListener("pointermove", onPointerMove);
+      handle.removeEventListener("pointerup", onPointerUp);
+      handle.removeEventListener("pointercancel", onPointerUp);
+      row.classList.remove("dragging");
+
+      const reorderedRows = playerQueueList.querySelectorAll(".queue-item");
+      const nextQueue = [];
+      for (let idx = 0; idx < reorderedRows.length; idx++) {
+        const oldIdx = parseInt(reorderedRows[idx].dataset.queueIndex, 10);
+        if (Number.isInteger(oldIdx) && state.queue[oldIdx]) {
+          nextQueue.push(state.queue[oldIdx]);
+        }
+      }
+      state.queue = nextQueue;
+      await saveQueue();
+    }
+
+    handle.addEventListener("pointermove", onPointerMove);
+    handle.addEventListener("pointerup", onPointerUp);
+    handle.addEventListener("pointercancel", onPointerUp);
+  });
+}
+
+
+function renderQueue() {
+  playerQueueList.innerHTML = "";
+  if (state.queue.length === 0) {
+    clearQueueBtn.classList.add("hidden");
+    const empty = document.createElement("div");
+    empty.className = "muted-label";
+    empty.textContent = "Aucun épisode en attente. Glissez un épisode ou touchez ••• pour l'ajouter.";
+    playerQueueList.appendChild(empty);
+    return;
+  }
+
+  clearQueueBtn.classList.remove("hidden");
+  for (let i = 0; i < state.queue.length; i++) {
+    const entry = state.queue[i];
+    const row = document.createElement("div");
+    row.className = "queue-item";
+    row.dataset.queueIndex = String(i);
+
+    const handle = document.createElement("div");
+    handle.className = "queue-drag-handle";
+    handle.setAttribute("aria-label", "Maintenir et glisser pour réorganiser");
+    handle.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>';
+    attachQueueDragHandler(handle, row);
+
+    const img = document.createElement("img");
+    img.src = entry.episode.artwork || entry.podcast.artwork || "/static/icon.svg";
+    img.alt = entry.episode.title;
+
+    const meta = document.createElement("div");
+    meta.className = "queue-item-meta";
+    const title = document.createElement("div");
+    title.className = "queue-item-title";
+    title.textContent = entry.episode.title;
+    const sub = document.createElement("div");
+    sub.className = "queue-item-sub";
+    sub.textContent = entry.podcast.title;
+    meta.appendChild(title);
+    meta.appendChild(sub);
+
+    meta.addEventListener("click", async function () {
+      const picked = state.queue.splice(i, 1)[0];
+      await saveQueue();
+      playEpisode(picked.episode, picked.podcast, 0);
+    });
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "queue-ctrl-btn";
+    removeBtn.textContent = "×";
+    removeBtn.addEventListener("click", async function () {
+      state.queue.splice(i, 1);
+      await saveQueue();
+    });
+
+    row.appendChild(handle);
+    row.appendChild(img);
+    row.appendChild(meta);
+    row.appendChild(removeBtn);
+    playerQueueList.appendChild(row);
+  }
+}
+
+
+function handlePrevTrack() {
+  if (!state.currentEpisode) {
+    return;
+  }
+  if (audioElement.currentTime > 3) {
+    audioElement.currentTime = 0;
+    return;
+  }
+  if (state.previousStack.length > 0) {
+    const prevItem = state.previousStack.pop();
+    playEpisode(prevItem.episode, prevItem.podcast, prevItem.position, undefined, {
+      skipPrevPush: true,
+      keepOverlayClosed: playerOverlay.classList.contains("hidden")
+    });
+    return;
+  }
+  audioElement.currentTime = 0;
+}
+
+
+async function handleNextTrack() {
+  if (state.queue.length > 0) {
+    const nextItem = state.queue.shift();
+    await saveQueue();
+    playEpisode(nextItem.episode, nextItem.podcast, 0, undefined, {
+      keepOverlayClosed: playerOverlay.classList.contains("hidden")
+    });
+    return;
+  }
+  showToast("File d'attente vide");
+}
+
+
+function prepareEpisodeTranscript(episode, podcast) {
+  if (!episode || !episode.audio_url) {
+    return;
+  }
+  fetch("/api/transcript/prepare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      audio_url: episode.audio_url,
+      episode_title: episode.title || "",
+      podcast_title: podcast ? podcast.title : "",
+      transcript_url: episode.transcript_url || ""
+    })
+  }).catch(function () {});
+}
+
+
+function ensureSoundContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    return null;
+  }
+  if (!state.soundContext) {
+    state.soundContext = new AudioCtx();
+  }
+  if (state.soundContext.state === "suspended") {
+    state.soundContext.resume().catch(function () {});
+  }
+  return state.soundContext;
+}
+
+
+function playNoteCheckSound() {
+  const ctx = ensureSoundContext();
+  if (!ctx) {
+    return;
+  }
+  const now = ctx.currentTime;
+
+  function playTone(freq, startOffset, durationSec) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now + startOffset);
+    gain.gain.setValueAtTime(0.001, now + startOffset);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + startOffset + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + durationSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + startOffset);
+    osc.stop(now + startOffset + durationSec + 0.01);
+  }
+
+  playTone(659.25, 0.0, 0.09);
+  playTone(880.0, 0.075, 0.13);
+}
+
+
+function normalizeSpeechText(text) {
+  return (text || "").toLowerCase().replace(/[.,!?;:'"«»\-]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+
+function isLikelyAssistantEcho(heardText, replyNormalized) {
+  const normHeard = normalizeSpeechText(heardText);
+  if (!normHeard || !replyNormalized) {
+    return false;
+  }
+  if (replyNormalized.includes(normHeard)) {
+    return true;
+  }
+  const heardWords = normHeard.split(" ");
+  const significantWords = [];
+  for (let i = 0; i < heardWords.length; i++) {
+    if (heardWords[i].length >= 2) {
+      significantWords.push(heardWords[i]);
+    }
+  }
+  if (significantWords.length === 0) {
+    return false;
+  }
+  const replyWords = replyNormalized.split(" ");
+  let matchCount = 0;
+  for (let j = 0; j < significantWords.length; j++) {
+    if (replyWords.indexOf(significantWords[j]) !== -1) {
+      matchCount = matchCount + 1;
+    }
+  }
+  return (matchCount / significantWords.length) >= 0.4;
+}
+
+
+function stopAllTts() {
+  state.isAssistantSpeaking = false;
+  try {
+    ttsAudioElement.pause();
+    ttsAudioElement.onplaying = null;
+    ttsAudioElement.onended = null;
+    ttsAudioElement.onerror = null;
+    ttsAudioElement.removeAttribute("src");
+  } catch (e) {}
+  if (state.ttsBlobUrl) {
+    URL.revokeObjectURL(state.ttsBlobUrl);
+    state.ttsBlobUrl = null;
+  }
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+
+function speakWithBrowserFallback(text, onFinished, onStarted) {
+  if (!("speechSynthesis" in window) || !text) {
+    if (onFinished) {
+      onFinished();
+    }
+    return;
+  }
+  let done = false;
+  function completeOnce() {
+    if (!done) {
+      done = true;
+      if (onFinished) {
+        onFinished();
+      }
+    }
+  }
+  const safetyMs = Math.max(2500, text.length * 85);
+  const safetyTimer = setTimeout(completeOnce, safetyMs);
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "fr-FR";
+  utterance.rate = 1.1;
+  utterance.onstart = function () {
+    if (onStarted) {
+      onStarted();
+    }
+  };
+  utterance.onend = function () {
+    clearTimeout(safetyTimer);
+    completeOnce();
+  };
+  utterance.onerror = function () {
+    clearTimeout(safetyTimer);
+    completeOnce();
+  };
+  window.speechSynthesis.speak(utterance);
+}
+
+
+async function speakReply(text, onFinished, onStarted) {
+  stopAllTts();
+  const cleaned = (text || "").trim();
+  if (!cleaned) {
+    if (onFinished) {
+      onFinished();
+    }
+    return;
+  }
+
+  let finishedCalled = false;
+  let startedCalled = false;
+  let maxWaitTimer = null;
+
+  function startOnce() {
+    if (!startedCalled) {
+      startedCalled = true;
+      if (onStarted) {
+        onStarted();
+      }
+    }
+  }
+
+  function finishOnce() {
+    if (maxWaitTimer) {
+      clearTimeout(maxWaitTimer);
+      maxWaitTimer = null;
+    }
+    if (!finishedCalled) {
+      finishedCalled = true;
+      if (onFinished) {
+        onFinished();
+      }
+    }
+  }
+
+  maxWaitTimer = setTimeout(finishOnce, 14000);
+
+  try {
+    const streamUrl = "/api/tts?text=" + encodeURIComponent(cleaned) + "&t=" + Date.now();
+    ttsAudioElement.src = streamUrl;
+    ttsAudioElement.onplaying = startOnce;
+    ttsAudioElement.onended = finishOnce;
+    ttsAudioElement.onerror = function () {
+      speakWithBrowserFallback(cleaned, finishOnce, startOnce);
+    };
+    await ttsAudioElement.play();
+    startOnce();
+  } catch (e) {
+    speakWithBrowserFallback(cleaned, finishOnce, startOnce);
+  }
+}
+
+
+function playEpisode(episode, podcast, startSeconds, episodeList, options) {
+  const opts = options || {};
+  if (
+    !opts.skipPrevPush &&
+    state.currentEpisode &&
+    state.currentEpisode.audio_url !== episode.audio_url
+  ) {
+    state.previousStack.push({
+      episode: state.currentEpisode,
+      podcast: state.currentPodcast,
+      position: Math.floor(audioElement.currentTime || 0)
+    });
+    if (state.previousStack.length > 15) {
+      state.previousStack.shift();
+    }
+  }
+
+  state.currentEpisode = episode;
+  state.currentPodcast = podcast;
+  if (episodeList && episodeList.length > 0) {
+    state.currentEpisodeList = episodeList;
+  }
+
+  const artworkUrl = episode.artwork || (podcast ? podcast.artwork : "") || "/static/icon.svg";
+  playerArtwork.src = artworkUrl;
+  miniArtwork.src = artworkUrl;
+  playerEpisodeTitle.textContent = episode.title;
+  miniEpisodeTitle.textContent = episode.title;
+  const podcastName = podcast ? podcast.title : "Podcast";
+  playerPodcastTitle.textContent = podcastName;
+
+  miniPlayer.classList.remove("hidden");
+
+  const targetTime = typeof startSeconds === "number" ? startSeconds : 0;
+  if (audioElement.src !== episode.audio_url) {
+    audioElement.src = episode.audio_url;
+    audioElement.addEventListener("loadedmetadata", function onMeta() {
+      audioElement.removeEventListener("loadedmetadata", onMeta);
+      if (targetTime > 0 && targetTime < audioElement.duration) {
+        audioElement.currentTime = targetTime;
+      }
+      audioElement.playbackRate = state.playbackRates[state.playbackRateIndex];
+      audioElement.play().catch(function () {
+        showToast("Appuyez sur Lecture pour démarrer");
+      });
+      syncHistoryToServer(false);
+    });
+  } else {
+    if (typeof startSeconds === "number") {
+      audioElement.currentTime = startSeconds;
+    }
+    audioElement.play().catch(function () {});
+    syncHistoryToServer(false);
+  }
+
+  updateMediaSession();
+  updatePlayButtonsUI();
+  renderEpisodesList();
+  renderQueue();
+  prepareEpisodeTranscript(episode, podcast);
+  if (!opts.keepOverlayClosed) {
+    openFullPlayer();
+  }
+}
+
+
+function seekRelative(deltaSeconds) {
+  if (!audioElement.src) {
+    return;
+  }
+  const nextTime = Math.max(0, audioElement.currentTime + deltaSeconds);
+  if (Number.isFinite(audioElement.duration)) {
+    audioElement.currentTime = Math.min(audioElement.duration, nextTime);
+  } else {
+    audioElement.currentTime = nextTime;
+  }
+}
+
+
+function createPodcastSwipeCard(item, subText) {
+  const card = document.createElement("div");
+  card.className = "swipe-card";
+
+  const img = document.createElement("img");
+  img.className = "swipe-card-art";
+  img.src = item.artwork || "/static/icon.svg";
+  img.alt = item.title;
+
+  const title = document.createElement("p");
+  title.className = "swipe-card-title";
+  title.textContent = item.title;
+
+  const sub = document.createElement("p");
+  sub.className = "swipe-card-sub";
+  sub.textContent = subText || item.author || "";
+
+  card.appendChild(img);
+  card.appendChild(title);
+  card.appendChild(sub);
+
+  card.addEventListener("click", function () {
+    openAnyPodcast(item);
+  });
+
+  return card;
+}
+
+
+async function openAnyPodcast(item) {
+  if (item.feed_url) {
+    openPodcastDetail(item);
+    return;
+  }
+  if (!item.id) {
+    showToast("Flux introuvable pour ce podcast");
+    return;
+  }
+  showToast("Ouverture de " + item.title + "…");
+  try {
+    const response = await fetch("/api/resolve-podcast?podcast_id=" + encodeURIComponent(item.id));
+    const data = await response.json();
+    if (data.podcast && data.podcast.feed_url) {
+      openPodcastDetail(data.podcast);
+    } else {
+      showToast("Flux masqué par Apple : collez son lien Radio France ou RSS dans Découvrir.");
+    }
+  } catch (e) {
+    showToast("Impossible de résoudre le flux de ce podcast.");
+  }
+}
+
+
+async function loadHistory() {
+  const response = await fetch("/api/history");
+  const data = await response.json();
+  state.history = data.items || [];
+  renderHistory();
+}
+
+
+function renderHistory() {
+  historySwipeRow.innerHTML = "";
+  if (state.history.length === 0) {
+    const emptyMsg = document.createElement("div");
+    emptyMsg.className = "muted-label";
+    emptyMsg.textContent = "Lancez un épisode pour voir votre historique et la reprise rapide ici.";
+    historySwipeRow.appendChild(emptyMsg);
+    return;
+  }
+
+  for (let i = 0; i < state.history.length; i++) {
+    const entry = state.history[i];
+    const showNext = entry.completed && entry.next_episode;
+    const displayEpisode = showNext ? entry.next_episode : {
+      title: entry.episode_title,
+      audio_url: entry.audio_url,
+      artwork: entry.podcast_artwork
+    };
+    const displayStart = showNext ? 0 : entry.position_seconds;
+
+    const card = document.createElement("div");
+    card.className = "swipe-card wide";
+
+    const top = document.createElement("div");
+    top.className = "history-card-top";
+
+    const img = document.createElement("img");
+    img.src = displayEpisode.artwork || entry.podcast_artwork || "/static/icon.svg";
+    img.alt = entry.podcast_title;
+
+    const meta = document.createElement("div");
+    meta.className = "history-card-meta";
+
+    const badge = document.createElement("span");
+    badge.className = "history-badge";
+    if (showNext) {
+      badge.textContent = "Épisode suivant";
+    } else {
+      const remaining = Math.max(0, (entry.duration_seconds || 0) - (entry.position_seconds || 0));
+      const minLeft = Math.ceil(remaining / 60);
+      badge.textContent = minLeft > 0 ? "Reprendre · " + minLeft + " min" : "Reprendre";
+    }
+
+    const epTitle = document.createElement("div");
+    epTitle.className = "history-ep-title";
+    epTitle.textContent = displayEpisode.title;
+
+    const podTitle = document.createElement("div");
+    podTitle.className = "history-pod-title";
+    podTitle.textContent = entry.podcast_title;
+
+    meta.appendChild(badge);
+    meta.appendChild(epTitle);
+    meta.appendChild(podTitle);
+    top.appendChild(img);
+    top.appendChild(meta);
+    card.appendChild(top);
+
+    const track = document.createElement("div");
+    track.className = "history-progress-track";
+    const fill = document.createElement("div");
+    fill.className = "history-progress-fill";
+    let pct = 0;
+    if (!showNext && entry.duration_seconds > 0) {
+      pct = Math.min(100, Math.round((entry.position_seconds / entry.duration_seconds) * 100));
+    }
+    fill.style.width = pct + "%";
+    track.appendChild(fill);
+    card.appendChild(track);
+
+    card.addEventListener("click", function () {
+      const podObj = {
+        title: entry.podcast_title,
+        author: entry.podcast_author,
+        artwork: entry.podcast_artwork,
+        feed_url: entry.feed_url
+      };
+      playEpisode(displayEpisode, podObj, displayStart);
+    });
+
+    historySwipeRow.appendChild(card);
+  }
+}
+
+
+async function loadSuggestions() {
+  try {
+    const response = await fetch("/api/suggestions");
+    const data = await response.json();
+    state.suggestions = data.suggestions || [];
+    renderSuggestions();
+  } catch (e) {}
+}
+
+
+function renderSuggestions() {
+  suggestionsSwipeRow.innerHTML = "";
+  for (let i = 0; i < state.suggestions.length; i++) {
+    const item = state.suggestions[i];
+    const card = createPodcastSwipeCard(item, item.author || item.reason || "");
+    suggestionsSwipeRow.appendChild(card);
+  }
+}
+
+
+async function loadLibrary() {
+  const response = await fetch("/api/library");
+  const data = await response.json();
+  state.library = data.items || [];
+  renderLibrary();
+}
+
+
+function renderLibrary() {
+  librarySwipeRow.innerHTML = "";
+  for (let i = 0; i < state.library.length; i++) {
+    const item = state.library[i];
+    const card = createPodcastSwipeCard(item, item.author || item.source || "");
+    librarySwipeRow.appendChild(card);
+  }
+}
+
+
+function isPodcastSaved(feedUrl) {
+  for (let i = 0; i < state.library.length; i++) {
+    if (state.library[i].feed_url === feedUrl) {
+      return state.library[i];
+    }
+  }
+  return null;
+}
+
+
+async function loadDiscoverCategories() {
+  categoriesContainer.innerHTML = '<div class="muted-label">Chargement des catégories…</div>';
+  try {
+    const response = await fetch("/api/discover");
+    const data = await response.json();
+    state.categories = data.categories || [];
+    state.discoverLoaded = true;
+    renderDiscoverCategories();
+  } catch (e) {
+    categoriesContainer.innerHTML = '<div class="muted-label">Impossible de charger les catégories.</div>';
+  }
+}
+
+
+function renderDiscoverCategories() {
+  categoriesContainer.innerHTML = "";
+  for (let i = 0; i < state.categories.length; i++) {
+    const cat = state.categories[i];
+    if (!cat.items || cat.items.length === 0) {
+      continue;
+    }
+    const block = document.createElement("div");
+
+    const header = document.createElement("div");
+    header.className = "section-header";
+    const h2 = document.createElement("h2");
+    h2.textContent = cat.name;
+    header.appendChild(h2);
+
+    const row = document.createElement("div");
+    row.className = "swipe-row";
+    for (let j = 0; j < cat.items.length; j++) {
+      const item = cat.items[j];
+      row.appendChild(createPodcastSwipeCard(item, item.author));
+    }
+
+    block.appendChild(header);
+    block.appendChild(row);
+    categoriesContainer.appendChild(block);
+  }
+}
+
+
+async function performSearch(query) {
+  searchSection.classList.remove("hidden");
+  searchResultsList.innerHTML = '<div class="muted-label">Recherche en cours…</div>';
+  try {
+    const response = await fetch("/api/search?q=" + encodeURIComponent(query));
+    const data = await response.json();
+    renderSearchResults(data.results || []);
+  } catch (error) {
+    searchResultsList.innerHTML = '<div class="muted-label">Impossible de charger les résultats.</div>';
+  }
+}
+
+
+function renderSearchResults(results) {
+  searchResultsList.innerHTML = "";
+  if (results.length === 0) {
+    searchResultsList.innerHTML = '<div class="muted-label">Aucun résultat. Essayez de coller un lien Radio France ou RSS.</div>';
+    return;
+  }
+
+  for (let i = 0; i < results.length; i++) {
+    const item = results[i];
+    const row = document.createElement("div");
+    row.className = "search-row";
+
+    const img = document.createElement("img");
+    img.src = item.artwork || "/static/icon.svg";
+    img.alt = item.title;
+
+    const info = document.createElement("div");
+    info.className = "search-row-info";
+
+    const title = document.createElement("div");
+    title.className = "search-row-title";
+    title.textContent = item.title;
+
+    const sub = document.createElement("div");
+    sub.className = "search-row-sub";
+    sub.textContent = item.author || item.source || "";
+
+    info.appendChild(title);
+    info.appendChild(sub);
+
+    const badge = document.createElement("span");
+    if (item.feed_url) {
+      badge.className = "search-row-badge ready";
+      badge.textContent = "RSS OK";
+    } else {
+      badge.className = "search-row-badge";
+      badge.textContent = "Lien requis";
+    }
+
+    row.appendChild(img);
+    row.appendChild(info);
+    row.appendChild(badge);
+
+    row.addEventListener("click", function () {
+      if (!item.feed_url) {
+        showToast("Flux masqué par Apple : collez le lien Radio France ou RSS.");
+        return;
+      }
+      openPodcastDetail(item);
+    });
+
+    searchResultsList.appendChild(row);
+  }
+}
+
+
+async function openPodcastDetail(podcast) {
+  state.selectedPodcast = podcast;
+  state.selectedEpisodes = [];
+  podcastDetailOverlay.classList.remove("hidden");
+
+  detailArtwork.src = podcast.artwork || "/static/icon.svg";
+  detailTitle.textContent = podcast.title || "Podcast";
+  detailAuthor.textContent = podcast.author || "";
+  detailDescription.textContent = "Chargement des épisodes…";
+  episodesList.innerHTML = "";
+  episodeCountLabel.textContent = "";
+  updateSaveButtonLabel();
+
+  try {
+    const url = "/api/episodes?feed_url=" + encodeURIComponent(podcast.feed_url);
+    const response = await fetch(url);
+    const data = await response.json();
+    if (data.podcast) {
+      if (!podcast.artwork && data.podcast.artwork) {
+        podcast.artwork = data.podcast.artwork;
+        detailArtwork.src = data.podcast.artwork;
+      }
+      detailDescription.textContent = data.podcast.description || "";
+    }
+    state.selectedEpisodes = data.episodes || [];
+    episodeCountLabel.textContent = state.selectedEpisodes.length + " épisodes";
+    renderEpisodesList();
+  } catch (error) {
+    detailDescription.textContent = "Erreur lors du chargement du flux RSS.";
+  }
+}
+
+
+function updateSaveButtonLabel() {
+  if (!state.selectedPodcast) {
+    return;
+  }
+  const savedItem = isPodcastSaved(state.selectedPodcast.feed_url);
+  if (savedItem) {
+    toggleSavePodcastBtn.textContent = "Enregistré ✓";
+    toggleSavePodcastBtn.classList.add("saved");
+  } else {
+    toggleSavePodcastBtn.textContent = "+ Ajouter";
+    toggleSavePodcastBtn.classList.remove("saved");
+  }
+}
+
+
+function openEpisodeActionMenu(episode, podcast) {
+  state.actionTarget = { episode: episode, podcast: podcast };
+  actionSheetEpTitle.textContent = episode.title;
+  episodeActionBackdrop.classList.remove("hidden");
+}
+
+
+function renderEpisodesList() {
+  episodesList.innerHTML = "";
+  for (let i = 0; i < state.selectedEpisodes.length; i++) {
+    const ep = state.selectedEpisodes[i];
+
+    const wrap = document.createElement("div");
+    wrap.className = "episode-row-wrap";
+
+    const swipeBg = document.createElement("div");
+    swipeBg.className = "episode-swipe-bg";
+    swipeBg.innerHTML = "<span>Lire ensuite</span><span>À la fin</span>";
+
+    const row = document.createElement("div");
+    row.className = "episode-row";
+    if (state.currentEpisode && state.currentEpisode.audio_url === ep.audio_url) {
+      row.classList.add("playing");
+    }
+
+    const main = document.createElement("div");
+    main.className = "episode-row-main";
+
+    const dateRow = document.createElement("div");
+    dateRow.className = "episode-date";
+    const dateText = formatDateLabel(ep.pub_date);
+    dateRow.textContent = ep.duration ? dateText + " • " + ep.duration : dateText;
+
+    const title = document.createElement("div");
+    title.className = "episode-title";
+    title.textContent = ep.title;
+
+    const desc = document.createElement("div");
+    desc.className = "episode-desc";
+    desc.textContent = ep.description || "";
+
+    main.appendChild(dateRow);
+    main.appendChild(title);
+    if (ep.description) {
+      main.appendChild(desc);
+    }
+
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "episode-more-btn";
+    moreBtn.setAttribute("aria-label", "Options de file d'attente");
+    moreBtn.textContent = "•••";
+    moreBtn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      openEpisodeActionMenu(ep, state.selectedPodcast);
+    });
+
+    const playCircle = document.createElement("div");
+    playCircle.className = "episode-play-circle";
+    playCircle.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>';
+
+    row.appendChild(main);
+    row.appendChild(moreBtn);
+    row.appendChild(playCircle);
+
+    let touchStartX = 0;
+    let touchDeltaX = 0;
+    let didSwipe = false;
+
+    row.addEventListener("touchstart", function (ev) {
+      if (ev.touches.length === 1) {
+        touchStartX = ev.touches[0].clientX;
+        touchDeltaX = 0;
+        didSwipe = false;
+      }
+    }, { passive: true });
+
+    row.addEventListener("touchmove", function (ev) {
+      if (ev.touches.length === 1) {
+        touchDeltaX = ev.touches[0].clientX - touchStartX;
+        if (Math.abs(touchDeltaX) > 16) {
+          didSwipe = true;
+          const clamped = Math.max(-110, Math.min(110, touchDeltaX));
+          row.style.transform = "translateX(" + clamped + "px)";
+          swipeBg.style.opacity = "1";
+        }
+      }
+    }, { passive: true });
+
+    row.addEventListener("touchend", function () {
+      row.style.transform = "translateX(0px)";
+      swipeBg.style.opacity = "0";
+      if (touchDeltaX > 68) {
+        addToQueue(ep, state.selectedPodcast, "top");
+      } else if (touchDeltaX < -68) {
+        addToQueue(ep, state.selectedPodcast, "bottom");
+      }
+      touchDeltaX = 0;
+    });
+
+    row.addEventListener("click", function () {
+      if (didSwipe) {
+        didSwipe = false;
+        return;
+      }
+      playEpisode(ep, state.selectedPodcast, undefined, state.selectedEpisodes);
+    });
+
+    wrap.appendChild(swipeBg);
+    wrap.appendChild(row);
+    episodesList.appendChild(wrap);
+  }
+}
+
+
+async function loadNotes() {
+  const response = await fetch("/api/notes");
+  const data = await response.json();
+  state.notes = data.notes || [];
+  state.takeaways = data.takeaways || {};
+  renderNotes();
+}
+
+
+function createChevronSvg(isOpen) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2.4");
+  svg.classList.add("notion-chevron");
+  if (isOpen) {
+    svg.classList.add("open");
+  }
+  const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  polyline.setAttribute("points", "9 6 15 12 9 18");
+  svg.appendChild(polyline);
+  return svg;
+}
+
+
+function buildPodcastTree(notes, takeaways) {
+  const podcastMap = {};
+  const podcastOrder = [];
+
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i];
+    const podcastName = note.podcast_title || "Podcast";
+    const episodeName = note.episode_title || "Épisode";
+
+    if (!podcastMap[podcastName]) {
+      podcastMap[podcastName] = {
+        podcastTitle: podcastName,
+        artwork: note.podcast_artwork || "/static/icon.svg",
+        totalCount: 0,
+        episodeMap: {},
+        episodeOrder: []
+      };
+      podcastOrder.push(podcastName);
+    }
+
+    const podNode = podcastMap[podcastName];
+    podNode.totalCount = podNode.totalCount + 1;
+
+    if (!podNode.episodeMap[episodeName]) {
+      podNode.episodeMap[episodeName] = {
+        episodeTitle: episodeName,
+        items: []
+      };
+      podNode.episodeOrder.push(episodeName);
+    }
+
+    podNode.episodeMap[episodeName].items.push(note);
+  }
+
+  const takeawayKeys = Object.keys(takeaways || {});
+  for (let k = 0; k < takeawayKeys.length; k++) {
+    const tk = takeaways[takeawayKeys[k]];
+    const podcastName = tk.podcast_title || "Podcast";
+    const episodeName = tk.episode_title || "Épisode";
+    if (!podcastMap[podcastName]) {
+      podcastMap[podcastName] = {
+        podcastTitle: podcastName,
+        artwork: tk.podcast_artwork || "/static/icon.svg",
+        totalCount: 0,
+        episodeMap: {},
+        episodeOrder: []
+      };
+      podcastOrder.push(podcastName);
+    }
+    const podNode = podcastMap[podcastName];
+    if (!podNode.episodeMap[episodeName]) {
+      podNode.episodeMap[episodeName] = {
+        episodeTitle: episodeName,
+        items: []
+      };
+      podNode.episodeOrder.push(episodeName);
+    }
+  }
+
+  return {
+    podcastMap: podcastMap,
+    podcastOrder: podcastOrder
+  };
+}
+
+
+function findAudioUrlForEpisode(podcastName, epName) {
+  for (let i = 0; i < state.notes.length; i++) {
+    const n = state.notes[i];
+    if (n.podcast_title === podcastName && n.episode_title === epName && n.audio_url) {
+      return n.audio_url;
+    }
+  }
+  for (let j = 0; j < state.history.length; j++) {
+    const h = state.history[j];
+    if (h.podcast_title === podcastName && h.episode_title === epName && h.audio_url) {
+      return h.audio_url;
+    }
+  }
+  if (state.currentEpisode && state.currentEpisode.title === epName) {
+    return state.currentEpisode.audio_url || "";
+  }
+  return "";
+}
+
+
+function renderTakeawaysBox(podcastName, epName, artwork) {
+  const epKey = podcastName + "::" + epName;
+  const existing = state.takeaways[epKey];
+  const points = existing && existing.points ? existing.points.slice() : [];
+
+  const box = document.createElement("div");
+  box.className = "takeaways-box";
+
+  const header = document.createElement("div");
+  header.className = "takeaways-header";
+
+  const title = document.createElement("span");
+  title.className = "takeaways-title";
+  title.textContent = "À retenir (3 points clés)";
+
+  const aiBtn = document.createElement("button");
+  aiBtn.type = "button";
+  aiBtn.className = "takeaways-btn";
+  aiBtn.textContent = "À retenir (IA)";
+  aiBtn.addEventListener("click", async function () {
+    const epAudioUrl = findAudioUrlForEpisode(podcastName, epName);
+    if (!epAudioUrl) {
+      showToast("Lancez d'abord cet épisode pour analyser son audio");
+      return;
+    }
+    aiBtn.disabled = true;
+    aiBtn.textContent = "Analyse…";
+    try {
+      const response = await fetch("/api/takeaways/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          episode_key: epKey,
+          podcast_title: podcastName,
+          podcast_artwork: artwork,
+          episode_title: epName,
+          audio_url: epAudioUrl,
+          points: points
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        showToast(data.detail || "Erreur lors de l'analyse");
+      } else if (!data.ai_ready) {
+        showToast(data.message || "Clé Gemini requise pour générer automatiquement");
+      } else {
+        await loadNotes();
+        showToast("3 points clés générés");
+      }
+    } catch (e) {
+      showToast("Erreur réseau pendant l'analyse");
+    } finally {
+      aiBtn.disabled = false;
+      aiBtn.textContent = "À retenir (IA)";
+    }
+  });
+
+  header.appendChild(title);
+  header.appendChild(aiBtn);
+  box.appendChild(header);
+
+  if (points.length > 0) {
+    const ul = document.createElement("ul");
+    ul.className = "takeaways-list";
+    for (let i = 0; i < points.length; i++) {
+      const li = document.createElement("li");
+      li.textContent = points[i];
+      li.addEventListener("click", async function () {
+        const edited = window.prompt("Modifier ce point à retenir :", points[i]);
+        if (edited === null) {
+          return;
+        }
+        const nextPoints = points.slice();
+        if (edited.trim()) {
+          nextPoints[i] = edited.trim();
+        } else {
+          nextPoints.splice(i, 1);
+        }
+        await fetch("/api/takeaways", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            episode_key: epKey,
+            podcast_title: podcastName,
+            podcast_artwork: artwork,
+            episode_title: epName,
+            points: nextPoints
+          })
+        });
+        await loadNotes();
+      });
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+
+  const addRow = document.createElement("div");
+  addRow.className = "takeaway-add-row";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = "Ajouter / enrichir un point clé…";
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "takeaways-btn";
+  addBtn.textContent = "+";
+
+  async function submitPoint() {
+    const val = input.value.trim();
+    if (!val) {
+      return;
+    }
+    const nextPoints = points.concat([val]);
+    await fetch("/api/takeaways", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        episode_key: epKey,
+        podcast_title: podcastName,
+        podcast_artwork: artwork,
+        episode_title: epName,
+        points: nextPoints
+      })
+    });
+    await loadNotes();
+    showToast("Point clé ajouté");
+  }
+
+  addBtn.addEventListener("click", submitPoint);
+  input.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      submitPoint();
+    }
+  });
+
+  addRow.appendChild(input);
+  addRow.appendChild(addBtn);
+  box.appendChild(addRow);
+
+  return box;
+}
+
+
+function renderNotes() {
+  notesContainer.innerHTML = "";
+  const tree = buildPodcastTree(state.notes, state.takeaways);
+  if (tree.podcastOrder.length === 0) {
+    notesEmptyState.classList.remove("hidden");
+    return;
+  }
+  notesEmptyState.classList.add("hidden");
+
+  for (let p = 0; p < tree.podcastOrder.length; p++) {
+    const podcastName = tree.podcastOrder[p];
+    const podNode = tree.podcastMap[podcastName];
+    const isPodOpen = Boolean(state.openPodcastDrawers[podcastName]);
+
+    const podDrawer = document.createElement("div");
+    podDrawer.className = "notion-podcast-drawer";
+
+    const podToggle = document.createElement("button");
+    podToggle.type = "button";
+    podToggle.className = "notion-drawer-toggle";
+
+    const podChevron = createChevronSvg(isPodOpen);
+    const podThumb = document.createElement("img");
+    podThumb.className = "notion-podcast-thumb";
+    podThumb.src = podNode.artwork;
+    podThumb.alt = podcastName;
+
+    const podLabel = document.createElement("span");
+    podLabel.className = "notion-drawer-label";
+    podLabel.textContent = podcastName;
+
+    const podCount = document.createElement("span");
+    podCount.className = "notion-count-pill";
+    const podUnit = podNode.totalCount > 1 ? " notes" : " note";
+    podCount.textContent = podNode.totalCount + podUnit;
+
+    podToggle.appendChild(podChevron);
+    podToggle.appendChild(podThumb);
+    podToggle.appendChild(podLabel);
+    podToggle.appendChild(podCount);
+
+    podToggle.addEventListener("click", function () {
+      state.openPodcastDrawers[podcastName] = !state.openPodcastDrawers[podcastName];
+      renderNotes();
+    });
+
+    podDrawer.appendChild(podToggle);
+
+    if (isPodOpen) {
+      const podBody = document.createElement("div");
+      podBody.className = "notion-podcast-body";
+
+      for (let e = 0; e < podNode.episodeOrder.length; e++) {
+        const epName = podNode.episodeOrder[e];
+        const epNode = podNode.episodeMap[epName];
+        const epKey = podcastName + "::" + epName;
+        const isEpOpen = Boolean(state.openEpisodeDrawers[epKey]);
+
+        const epDrawer = document.createElement("div");
+        epDrawer.className = "notion-episode-drawer";
+
+        const epToggle = document.createElement("button");
+        epToggle.type = "button";
+        epToggle.className = "notion-episode-toggle";
+
+        const epChevron = createChevronSvg(isEpOpen);
+        const epLabel = document.createElement("span");
+        epLabel.className = "notion-episode-label";
+        epLabel.textContent = epName;
+
+        const epCount = document.createElement("span");
+        epCount.className = "notion-count-pill";
+        epCount.textContent = String(epNode.items.length);
+
+        epToggle.appendChild(epChevron);
+        epToggle.appendChild(epLabel);
+        epToggle.appendChild(epCount);
+
+        epToggle.addEventListener("click", function () {
+          state.openEpisodeDrawers[epKey] = !state.openEpisodeDrawers[epKey];
+          renderNotes();
+        });
+
+        epDrawer.appendChild(epToggle);
+
+        if (isEpOpen) {
+          const epBody = document.createElement("div");
+          epBody.className = "notion-episode-body";
+
+          epBody.appendChild(renderTakeawaysBox(podcastName, epName, podNode.artwork));
+
+          const sortedNotes = epNode.items.slice().sort(function (a, b) {
+            return (a.timestamp_seconds || 0) - (b.timestamp_seconds || 0);
+          });
+
+          for (let n = 0; n < sortedNotes.length; n++) {
+            const note = sortedNotes[n];
+            const itemRow = document.createElement("div");
+            itemRow.className = "note-item";
+
+            const badge = document.createElement("button");
+            badge.type = "button";
+            badge.className = "timestamp-badge";
+            badge.textContent = note.timestamp_label || formatTime(note.timestamp_seconds);
+            badge.addEventListener("click", function () {
+              if (!note.audio_url) {
+                return;
+              }
+              const ep = {
+                title: note.episode_title,
+                audio_url: note.audio_url,
+                artwork: note.podcast_artwork
+              };
+              const pod = {
+                title: note.podcast_title,
+                artwork: note.podcast_artwork,
+                feed_url: note.feed_url
+              };
+              playEpisode(ep, pod, note.timestamp_seconds);
+            });
+
+            const body = document.createElement("div");
+            body.className = "note-text";
+            body.textContent = note.text;
+            body.addEventListener("click", async function () {
+              const edited = window.prompt("Modifier la note :", note.text);
+              if (edited === null || !edited.trim()) {
+                return;
+              }
+              await fetch("/api/notes/" + note.id, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: edited.trim() })
+              });
+              await loadNotes();
+              showToast("Note mise à jour");
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "note-delete-btn";
+            delBtn.textContent = "×";
+            delBtn.addEventListener("click", async function () {
+              await fetch("/api/notes/" + note.id, { method: "DELETE" });
+              await loadNotes();
+              showToast("Note supprimée");
+            });
+
+            itemRow.appendChild(badge);
+            itemRow.appendChild(body);
+            itemRow.appendChild(delBtn);
+            epBody.appendChild(itemRow);
+          }
+
+          epDrawer.appendChild(epBody);
+        }
+
+        podBody.appendChild(epDrawer);
+      }
+
+      podDrawer.appendChild(podBody);
+    }
+
+    notesContainer.appendChild(podDrawer);
+  }
+}
+
+
+async function loadSharing() {
+  const response = await fetch("/api/sharing");
+  const data = await response.json();
+  state.friendsActivity = data.friends_activity || [];
+  state.myRecommendations = data.my_recommendations || [];
+  renderSharing();
+}
+
+
+function renderSharing() {
+  friendsList.innerHTML = "";
+  for (let i = 0; i < state.friendsActivity.length; i++) {
+    const item = state.friendsActivity[i];
+    const card = document.createElement("div");
+    card.className = "share-card";
+
+    const img = document.createElement("img");
+    img.src = item.artwork || "/static/icon.svg";
+    img.alt = item.podcast_title;
+
+    const body = document.createElement("div");
+    body.className = "share-card-body";
+
+    const who = document.createElement("div");
+    who.className = "share-friend-name";
+    who.textContent = item.friend_name + " a écouté";
+
+    const title = document.createElement("div");
+    title.className = "share-podcast-title";
+    title.textContent = item.podcast_title;
+
+    const comment = document.createElement("p");
+    comment.className = "share-comment";
+    comment.textContent = item.comment || "";
+
+    const actions = document.createElement("div");
+    actions.className = "share-card-actions";
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "takeaways-btn";
+    openBtn.textContent = "Écouter";
+    openBtn.addEventListener("click", function () {
+      openAnyPodcast({
+        id: item.podcast_id,
+        title: item.podcast_title,
+        author: item.author,
+        feed_url: item.feed_url,
+        artwork: item.artwork
+      });
+    });
+    actions.appendChild(openBtn);
+
+    body.appendChild(who);
+    body.appendChild(title);
+    if (item.comment) {
+      body.appendChild(comment);
+    }
+    body.appendChild(actions);
+
+    card.appendChild(img);
+    card.appendChild(body);
+    friendsList.appendChild(card);
+  }
+
+  myRecsList.innerHTML = "";
+  if (state.myRecommendations.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted-label";
+    empty.textContent = "Appuyez sur « + Conseiller » pour partager un podcast avec vos amis.";
+    myRecsList.appendChild(empty);
+    return;
+  }
+
+  for (let j = 0; j < state.myRecommendations.length; j++) {
+    const rec = state.myRecommendations[j];
+    const card = document.createElement("div");
+    card.className = "share-card";
+
+    const img = document.createElement("img");
+    img.src = rec.artwork || "/static/icon.svg";
+    img.alt = rec.podcast_title;
+    img.style.cursor = "pointer";
+    img.addEventListener("click", function () {
+      openAnyPodcast({
+        id: rec.podcast_id,
+        title: rec.podcast_title,
+        author: rec.author,
+        feed_url: rec.feed_url,
+        artwork: rec.artwork
+      });
+    });
+
+    const body = document.createElement("div");
+    body.className = "share-card-body";
+
+    const title = document.createElement("div");
+    title.className = "share-podcast-title";
+    title.textContent = rec.podcast_title;
+    title.style.cursor = "pointer";
+    title.addEventListener("click", function () {
+      openAnyPodcast({
+        id: rec.podcast_id,
+        title: rec.podcast_title,
+        author: rec.author,
+        feed_url: rec.feed_url,
+        artwork: rec.artwork
+      });
+    });
+
+    const ratingVal = rec.rating || 5;
+    let starsStr = "";
+    for (let s = 1; s <= 5; s++) {
+      starsStr += s <= ratingVal ? "★" : "☆";
+    }
+    const starsEl = document.createElement("div");
+    starsEl.className = "share-stars";
+    starsEl.textContent = starsStr;
+
+    const comment = document.createElement("p");
+    comment.className = "share-comment";
+    comment.textContent = rec.comment || rec.episode_title || "";
+
+    const actions = document.createElement("div");
+    actions.className = "share-card-actions";
+
+    const targetLink = rec.podcast_url || rec.feed_url || "";
+    if (targetLink) {
+      const linkBtn = document.createElement("a");
+      linkBtn.className = "takeaways-btn share-link-pill";
+      linkBtn.href = targetLink;
+      linkBtn.target = "_blank";
+      linkBtn.rel = "noopener";
+      linkBtn.textContent = "Lien ↗";
+      actions.appendChild(linkBtn);
+    }
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "takeaways-btn";
+    copyBtn.textContent = "Copier";
+    copyBtn.addEventListener("click", async function () {
+      let shareText = "Je te conseille « " + rec.podcast_title + " » (" + starsStr + ")";
+      if (rec.comment) {
+        shareText += " : " + rec.comment;
+      }
+      if (targetLink) {
+        shareText += " — " + targetLink;
+      }
+      await navigator.clipboard.writeText(shareText);
+      showToast("Conseil copié");
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "takeaways-btn";
+    delBtn.textContent = "Retirer";
+    delBtn.addEventListener("click", async function () {
+      await fetch("/api/sharing/recommend/" + rec.id, { method: "DELETE" });
+      await loadSharing();
+    });
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(delBtn);
+
+    body.appendChild(title);
+    body.appendChild(starsEl);
+    if (comment.textContent) {
+      body.appendChild(comment);
+    }
+    body.appendChild(actions);
+
+    card.appendChild(img);
+    card.appendChild(body);
+    myRecsList.appendChild(card);
+  }
+}
+
+
+function clearFollowupTimer() {
+  if (state.followupTimerId) {
+    clearTimeout(state.followupTimerId);
+    state.followupTimerId = null;
+  }
+}
+
+
+function clearSpeechPauseTimer() {
+  if (state.speechPauseTimerId) {
+    clearTimeout(state.speechPauseTimerId);
+    state.speechPauseTimerId = null;
+  }
+}
+
+
+function stopVoiceRecognition() {
+  clearFollowupTimer();
+  clearSpeechPauseTimer();
+  if (state.speechRecognition) {
+    try {
+      state.speechRecognition.onend = null;
+      state.speechRecognition.onerror = null;
+      state.speechRecognition.onresult = null;
+      state.speechRecognition.abort();
+    } catch (e) {}
+    state.speechRecognition = null;
+  }
+  voiceStopSendBtn.classList.remove("listening");
+}
+
+
+function flushSpokenUtterance() {
+  clearSpeechPauseTimer();
+  const textToSend = (state.liveTranscriptBuffer || "").trim();
+  if (!textToSend || !state.voiceSessionActive) {
+    return;
+  }
+  state.consumedResultIndex = state.latestResultCount;
+  state.liveTranscriptBuffer = "";
+  state.voicePhase = "thinking";
+  submitSpokenTranscript(textToSend);
+}
+
+
+function scheduleEndOfSpeechFlush() {
+  clearSpeechPauseTimer();
+  state.speechPauseTimerId = setTimeout(function () {
+    if (state.voiceSessionActive && state.voicePhase === "listening" && state.liveTranscriptBuffer) {
+      flushSpokenUtterance();
+    }
+  }, 900);
+}
+
+
+function startFollowupWindow() {
+  clearFollowupTimer();
+  if (!state.voiceSessionActive || voiceSheetBackdrop.classList.contains("hidden")) {
+    return;
+  }
+  state.voicePhase = "followup";
+  state.liveTranscriptBuffer = "";
+  state.consumedResultIndex = state.latestResultCount;
+  voiceStatusTitle.textContent = "Une suite ? (1 s)";
+  state.followupTimerId = setTimeout(function () {
+    if (state.voiceSessionActive && state.voicePhase === "followup") {
+      closeVoiceSheet(true);
+    }
+  }, 1000);
+}
+
+
+async function submitSpokenTranscript(transcriptText) {
+  const cleaned = (transcriptText || "").trim();
+  if (!cleaned) {
+    state.voicePhase = "listening";
+    voiceStatusTitle.textContent = "Écoute en cours…";
+    return;
+  }
+
+  state.voicePhase = "thinking";
+  voiceStatusTitle.textContent = "Réflexion…";
+  const tsLabel = formatTime(state.pendingTimestampSeconds);
+  const payload = {
+    podcast_title: state.currentPodcast ? state.currentPodcast.title : "Podcast",
+    podcast_artwork: state.currentPodcast ? state.currentPodcast.artwork : "",
+    feed_url: state.currentPodcast ? state.currentPodcast.feed_url : "",
+    episode_title: state.currentEpisode ? state.currentEpisode.title : "Épisode",
+    audio_url: state.currentEpisode ? state.currentEpisode.audio_url : "",
+    transcript_url: state.currentEpisode ? (state.currentEpisode.transcript_url || "") : "",
+    timestamp_seconds: state.pendingTimestampSeconds,
+    timestamp_label: tsLabel,
+    transcript: cleaned,
+    conversation_history: state.voiceHistory
+  };
+
+  try {
+    const response = await fetch("/api/voice-intent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!state.voiceSessionActive) {
+      return;
+    }
+    if (!response.ok) {
+      voiceStatusTitle.textContent = "Erreur";
+      voiceReplyBox.textContent = data.detail || "Erreur côté assistant.";
+      voiceReplyBox.classList.remove("hidden");
+      startFollowupWindow();
+      return;
+    }
+
+    if (data.intent === "note") {
+      state.openPodcastDrawers[payload.podcast_title] = true;
+      state.openEpisodeDrawers[payload.podcast_title + "::" + payload.episode_title] = true;
+      await loadNotes();
+      showToast("Noté à " + tsLabel);
+      voiceStatusTitle.textContent = "Noté à " + tsLabel;
+      playNoteCheckSound();
+      setTimeout(function () {
+        if (state.voiceSessionActive) {
+          closeVoiceSheet(true);
+        }
+      }, 220);
+      return;
+    }
+
+    const replyText = data.reply || "";
+    state.voiceHistory.push({ user: cleaned, assistant: replyText });
+    state.currentReplyNormalized = normalizeSpeechText(replyText);
+    state.consumedResultIndex = state.latestResultCount;
+    state.liveTranscriptBuffer = "";
+    state.voicePhase = "speaking";
+    state.isAssistantSpeaking = true;
+
+    voiceStatusTitle.textContent = "Réponse (micro ouvert)";
+    voiceReplyBox.textContent = replyText;
+    voiceReplyBox.classList.remove("hidden");
+
+    speakReply(
+      replyText,
+      function onReplyEnd() {
+        state.isAssistantSpeaking = false;
+        if (!state.voiceSessionActive || state.voicePhase !== "speaking") {
+          return;
+        }
+        startFollowupWindow();
+      },
+      function onReplyStart() {
+        state.isAssistantSpeaking = true;
+      }
+    );
+  } catch (e) {
+    voiceStatusTitle.textContent = "Erreur";
+    voiceReplyBox.textContent = "Impossible de joindre le serveur.";
+    voiceReplyBox.classList.remove("hidden");
+  }
+}
+
+
+function startContinuousVoiceSession() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    voiceStatusTitle.textContent = "Micro non supporté";
+    voiceLiveTranscript.textContent = "Utilisez la note écrite ou ouvrez sur Chrome/Safari HTTPS.";
+    voiceStopSendBtn.classList.remove("listening");
+    return;
+  }
+
+  stopVoiceRecognition();
+  state.consumedResultIndex = 0;
+  state.latestResultCount = 0;
+  state.liveTranscriptBuffer = "";
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = "fr-FR";
+  recognition.interimResults = true;
+  recognition.continuous = true;
+
+  recognition.onresult = function (event) {
+    if (!state.voiceSessionActive) {
+      return;
+    }
+    state.latestResultCount = event.results.length;
+
+    if (state.voicePhase === "thinking") {
+      state.consumedResultIndex = event.results.length;
+      return;
+    }
+
+    let combined = "";
+    let allFinal = true;
+    for (let i = state.consumedResultIndex; i < event.results.length; i++) {
+      combined += event.results[i][0].transcript + " ";
+      if (!event.results[i].isFinal) {
+        allFinal = false;
+      }
+    }
+
+    const trimmed = combined.trim();
+    if (!trimmed) {
+      return;
+    }
+    const normHeard = normalizeSpeechText(trimmed);
+
+    if (state.voicePhase === "speaking") {
+      if (normHeard.length < 6) {
+        return;
+      }
+      if (isLikelyAssistantEcho(trimmed, state.currentReplyNormalized)) {
+        if (allFinal) {
+          state.consumedResultIndex = event.results.length;
+        }
+        return;
+      }
+      stopAllTts();
+      state.voicePhase = "listening";
+      voiceStatusTitle.textContent = "Écoute en cours…";
+      state.liveTranscriptBuffer = trimmed;
+      voiceLiveTranscript.textContent = trimmed;
+      scheduleEndOfSpeechFlush();
+      return;
+    }
+
+    if (state.voicePhase === "followup") {
+      if (normHeard.length < 2) {
+        return;
+      }
+      if (isLikelyAssistantEcho(trimmed, state.currentReplyNormalized)) {
+        if (allFinal) {
+          state.consumedResultIndex = event.results.length;
+        }
+        return;
+      }
+      clearFollowupTimer();
+      state.voicePhase = "listening";
+      voiceStatusTitle.textContent = "Écoute en cours…";
+      state.liveTranscriptBuffer = trimmed;
+      voiceLiveTranscript.textContent = trimmed;
+      scheduleEndOfSpeechFlush();
+      return;
+    }
+
+    if (state.voicePhase === "listening") {
+      state.liveTranscriptBuffer = trimmed;
+      voiceLiveTranscript.textContent = trimmed;
+      scheduleEndOfSpeechFlush();
+    }
+  };
+
+  recognition.onerror = function (event) {
+    if (!state.voiceSessionActive) {
+      return;
+    }
+    const err = event && event.error ? event.error : "";
+    if (err === "not-allowed" || err === "service-not-allowed") {
+      stopVoiceRecognition();
+      voiceStatusTitle.textContent = "Micro bloqué";
+      voiceLiveTranscript.textContent = "Autorisez le micro dans votre navigateur.";
+    }
+  };
+
+  recognition.onend = function () {
+    state.speechRecognition = null;
+    if (!state.voiceSessionActive) {
+      voiceStopSendBtn.classList.remove("listening");
+      return;
+    }
+    if (state.voicePhase === "listening" && state.liveTranscriptBuffer) {
+      flushSpokenUtterance();
+    }
+    setTimeout(function () {
+      if (state.voiceSessionActive && !state.speechRecognition) {
+        startContinuousVoiceSession();
+      }
+    }, 80);
+  };
+
+  state.speechRecognition = recognition;
+  voiceStopSendBtn.classList.add("listening");
+  try {
+    recognition.start();
+  } catch (e) {
+    voiceStopSendBtn.classList.remove("listening");
+  }
+}
+
+
+function startInstantVoiceCapture() {
+  if (!state.currentEpisode) {
+    return;
+  }
+  ensureSoundContext();
+  stopAllTts();
+  state.voiceSessionActive = true;
+  state.voicePhase = "listening";
+  state.voiceHistory = [];
+  state.wasPlayingBeforeSheet = !audioElement.paused;
+  if (state.wasPlayingBeforeSheet) {
+    audioElement.pause();
+  }
+  state.pendingTimestampSeconds = Math.floor(audioElement.currentTime || 0);
+
+  voiceTimestampBadge.textContent = formatTime(state.pendingTimestampSeconds);
+  voiceEpisodeSubtitle.textContent = state.currentEpisode.title;
+  voiceStatusTitle.textContent = "Écoute en cours…";
+  voiceLiveTranscript.textContent = "Parlez naturellement — question ou « Note… »";
+  voiceReplyBox.classList.add("hidden");
+  voiceReplyBox.textContent = "";
+  voiceSheetBackdrop.classList.remove("hidden");
+
+  startContinuousVoiceSession();
+}
+
+
+function closeVoiceSheet(resumeIfNeeded) {
+  state.voiceSessionActive = false;
+  state.voicePhase = "idle";
+  stopVoiceRecognition();
+  stopAllTts();
+  voiceSheetBackdrop.classList.add("hidden");
+  if (resumeIfNeeded && state.wasPlayingBeforeSheet) {
+    audioElement.play().catch(function () {});
+  }
+}
+
+
+function openWrittenNoteSheet() {
+  if (!state.currentEpisode) {
+    return;
+  }
+  state.wasPlayingBeforeSheet = !audioElement.paused;
+  if (state.wasPlayingBeforeSheet) {
+    audioElement.pause();
+  }
+  state.pendingTimestampSeconds = Math.floor(audioElement.currentTime || 0);
+  writtenTimestampBadge.textContent = formatTime(state.pendingTimestampSeconds);
+  writtenEpisodeSubtitle.textContent = state.currentEpisode.title;
+  writtenNoteTextarea.value = "";
+  writtenSheetBackdrop.classList.remove("hidden");
+  setTimeout(function () {
+    writtenNoteTextarea.focus();
+  }, 80);
+}
+
+
+function closeWrittenNoteSheet(resumeIfNeeded) {
+  writtenSheetBackdrop.classList.add("hidden");
+  if (resumeIfNeeded && state.wasPlayingBeforeSheet) {
+    audioElement.play().catch(function () {});
+  }
+}
+
+
+function updateRecStarUI(rating) {
+  state.recDraftRating = rating;
+  const starButtons = recStarPicker.querySelectorAll(".star-btn");
+  for (let i = 0; i < starButtons.length; i++) {
+    const val = parseInt(starButtons[i].dataset.star, 10);
+    if (val <= rating) {
+      starButtons[i].classList.add("active");
+    } else {
+      starButtons[i].classList.remove("active");
+    }
+  }
+}
+
+
+function buildRecentPodcastPicks() {
+  const seen = {};
+  const picks = [];
+
+  for (let i = 0; i < state.history.length; i++) {
+    const h = state.history[i];
+    const name = h.podcast_title || "";
+    if (name && !seen[name]) {
+      seen[name] = true;
+      picks.push({
+        id: "",
+        title: name,
+        author: h.podcast_author || "",
+        artwork: h.podcast_artwork || "",
+        feed_url: h.feed_url || "",
+        apple_url: ""
+      });
+    }
+  }
+
+  for (let j = 0; j < state.library.length; j++) {
+    const lib = state.library[j];
+    const name = lib.title || "";
+    if (name && !seen[name]) {
+      seen[name] = true;
+      picks.push(lib);
+    }
+  }
+
+  return picks.slice(0, 10);
+}
+
+
+function selectRecPodcast(podcastObj) {
+  state.recDraftPodcast = podcastObj;
+  const linkUrl = podcastObj.apple_url || podcastObj.feed_url || "";
+  recSelectedArt.src = podcastObj.artwork || "/static/icon.svg";
+  recSelectedTitle.textContent = podcastObj.title;
+  if (linkUrl) {
+    recSelectedLink.href = linkUrl;
+    recSelectedLink.classList.remove("hidden");
+  } else {
+    recSelectedLink.classList.add("hidden");
+  }
+  recSelectedPreview.classList.remove("hidden");
+  renderRecRecentChips();
+}
+
+
+function renderRecRecentChips() {
+  recRecentRow.innerHTML = "";
+  const picks = buildRecentPodcastPicks();
+  if (picks.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted-label";
+    empty.textContent = "Aucun podcast écouté récemment.";
+    recRecentRow.appendChild(empty);
+    return;
+  }
+
+  for (let i = 0; i < picks.length; i++) {
+    const item = picks[i];
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "rec-pick-chip";
+    if (state.recDraftPodcast && state.recDraftPodcast.title === item.title) {
+      chip.classList.add("selected");
+    }
+
+    const img = document.createElement("img");
+    img.src = item.artwork || "/static/icon.svg";
+    img.alt = item.title;
+
+    const label = document.createElement("span");
+    label.textContent = item.title;
+
+    chip.appendChild(img);
+    chip.appendChild(label);
+    chip.addEventListener("click", function () {
+      selectRecPodcast(item);
+    });
+    recRecentRow.appendChild(chip);
+  }
+}
+
+
+async function searchRecPodcasts(query) {
+  recSearchResults.classList.remove("hidden");
+  recSearchResults.innerHTML = '<div class="muted-label">Recherche…</div>';
+  try {
+    const response = await fetch("/api/search?q=" + encodeURIComponent(query));
+    const data = await response.json();
+    const results = data.results || [];
+    recSearchResults.innerHTML = "";
+    if (results.length === 0) {
+      recSearchResults.innerHTML = '<div class="muted-label">Aucun résultat.</div>';
+      return;
+    }
+
+    for (let i = 0; i < results.length; i++) {
+      const item = results[i];
+      const row = document.createElement("div");
+      row.className = "rec-search-item";
+
+      const img = document.createElement("img");
+      img.src = item.artwork || "/static/icon.svg";
+      img.alt = item.title;
+
+      const meta = document.createElement("div");
+      meta.className = "rec-search-item-meta";
+      const title = document.createElement("div");
+      title.className = "rec-search-item-title";
+      title.textContent = item.title;
+      const sub = document.createElement("div");
+      sub.className = "rec-search-item-sub";
+      sub.textContent = item.author || item.source || "";
+      meta.appendChild(title);
+      meta.appendChild(sub);
+
+      row.appendChild(img);
+      row.appendChild(meta);
+
+      row.addEventListener("click", function () {
+        selectRecPodcast(item);
+        recSearchResults.classList.add("hidden");
+        const directUrl = item.apple_url || item.feed_url || "";
+        if (directUrl) {
+          window.open(directUrl, "_blank", "noopener");
+        }
+      });
+
+      recSearchResults.appendChild(row);
+    }
+  } catch (e) {
+    recSearchResults.innerHTML = '<div class="muted-label">Erreur de recherche.</div>';
+  }
+}
+
+
+function openRecommendSheet(podcastObj) {
+  recSearchInput.value = "";
+  recSearchResults.classList.add("hidden");
+  recSearchResults.innerHTML = "";
+  recCommentInput.value = "";
+  updateRecStarUI(5);
+
+  if (podcastObj) {
+    selectRecPodcast(podcastObj);
+  } else {
+    const picks = buildRecentPodcastPicks();
+    if (picks.length > 0) {
+      selectRecPodcast(picks[0]);
+    } else {
+      state.recDraftPodcast = null;
+      recSelectedPreview.classList.add("hidden");
+      renderRecRecentChips();
+    }
+  }
+  recSheetBackdrop.classList.remove("hidden");
+}
+
+
+function setupEventListeners() {
+  window.addEventListener("scroll", updateStickyNav, { passive: true });
+  document.addEventListener("scroll", updateStickyNav, { passive: true });
+  stickyTopNav.addEventListener("click", function () {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  for (let i = 0; i < tabButtons.length; i++) {
+    tabButtons[i].addEventListener("click", function (event) {
+      switchTab(event.currentTarget.dataset.tab);
+    });
+  }
+
+  searchForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    const query = searchInput.value.trim();
+    if (query) {
+      performSearch(query);
+    }
+  });
+
+  searchInput.addEventListener("input", function () {
+    if (searchInput.value.trim()) {
+      clearSearchBtn.classList.remove("hidden");
+    } else {
+      clearSearchBtn.classList.add("hidden");
+    }
+  });
+
+  clearSearchBtn.addEventListener("click", function () {
+    searchInput.value = "";
+    clearSearchBtn.classList.add("hidden");
+    searchSection.classList.add("hidden");
+  });
+
+  closeSearchBtn.addEventListener("click", function () {
+    searchSection.classList.add("hidden");
+  });
+
+  backFromDetailBtn.addEventListener("click", function () {
+    podcastDetailOverlay.classList.add("hidden");
+  });
+
+  toggleSavePodcastBtn.addEventListener("click", async function () {
+    if (!state.selectedPodcast) {
+      return;
+    }
+    const savedItem = isPodcastSaved(state.selectedPodcast.feed_url);
+    if (savedItem) {
+      await fetch("/api/library/" + encodeURIComponent(savedItem.id), { method: "DELETE" });
+      showToast("Retiré de la bibliothèque");
+    } else {
+      await fetch("/api/library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state.selectedPodcast)
+      });
+      showToast("Ajouté à la bibliothèque");
+    }
+    await loadLibrary();
+    await loadSuggestions();
+    updateSaveButtonLabel();
+  });
+
+  recommendPodcastBtn.addEventListener("click", function () {
+    openRecommendSheet(state.selectedPodcast);
+  });
+
+  playerShareBtn.addEventListener("click", function () {
+    openRecommendSheet(state.currentPodcast);
+  });
+
+  addRecOpenBtn.addEventListener("click", function () {
+    openRecommendSheet(null);
+  });
+
+  closeRecSheetBtn.addEventListener("click", function () {
+    recSheetBackdrop.classList.add("hidden");
+  });
+
+  recSearchForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    const q = recSearchInput.value.trim();
+    if (q) {
+      searchRecPodcasts(q);
+    }
+  });
+
+  const starButtons = recStarPicker.querySelectorAll(".star-btn");
+  for (let s = 0; s < starButtons.length; s++) {
+    starButtons[s].addEventListener("click", function (event) {
+      const val = parseInt(event.currentTarget.dataset.star, 10);
+      updateRecStarUI(val);
+    });
+  }
+
+  saveRecBtn.addEventListener("click", async function () {
+    if (!state.recDraftPodcast || !state.recDraftPodcast.title) {
+      showToast("Sélectionnez ou cherchez un podcast d'abord");
+      return;
+    }
+    const chosen = state.recDraftPodcast;
+    const payload = {
+      podcast_id: String(chosen.id || ""),
+      podcast_title: chosen.title,
+      episode_title: state.currentEpisode && state.currentPodcast && state.currentPodcast.title === chosen.title ? state.currentEpisode.title : "",
+      author: chosen.author || "",
+      artwork: chosen.artwork || "",
+      feed_url: chosen.feed_url || "",
+      podcast_url: chosen.apple_url || chosen.feed_url || "",
+      rating: state.recDraftRating || 5,
+      comment: recCommentInput.value.trim()
+    };
+    await fetch("/api/sharing/recommend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    recSheetBackdrop.classList.add("hidden");
+    await loadSharing();
+    showToast("Ajouté dans Partager");
+  });
+
+  playLatestBtn.addEventListener("click", function () {
+    if (state.selectedEpisodes.length > 0) {
+      playEpisode(state.selectedEpisodes[0], state.selectedPodcast, undefined, state.selectedEpisodes);
+    }
+  });
+
+  collapsePlayerBtn.addEventListener("click", closeFullPlayer);
+
+  playPauseBtn.addEventListener("click", function () {
+    if (!audioElement.src) {
+      return;
+    }
+    if (audioElement.paused) {
+      audioElement.play().catch(function () {});
+    } else {
+      audioElement.pause();
+    }
+  });
+
+  miniPlayBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    if (audioElement.paused) {
+      audioElement.play().catch(function () {});
+    } else {
+      audioElement.pause();
+    }
+  });
+
+  miniPrevBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    handlePrevTrack();
+  });
+
+  miniRewindBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    seekRelative(-15);
+  });
+
+  miniForwardBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    seekRelative(15);
+  });
+
+  miniNextBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    handleNextTrack();
+  });
+
+  miniOpenPlayerArea.addEventListener("click", openFullPlayer);
+
+  miniMicCircleBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    startInstantVoiceCapture();
+  });
+
+  miniWriteNoteBtn.addEventListener("click", function (event) {
+    event.stopPropagation();
+    openWrittenNoteSheet();
+  });
+
+  prevBtn.addEventListener("click", handlePrevTrack);
+
+  rewindBtn.addEventListener("click", function () {
+    seekRelative(-15);
+  });
+
+  forwardBtn.addEventListener("click", function () {
+    seekRelative(15);
+  });
+
+  nextBtn.addEventListener("click", handleNextTrack);
+
+  clearQueueBtn.addEventListener("click", async function () {
+    state.queue = [];
+    await saveQueue();
+    showToast("File d'attente vidée");
+  });
+
+  closeActionSheetBtn.addEventListener("click", function () {
+    episodeActionBackdrop.classList.add("hidden");
+  });
+
+  episodeActionBackdrop.addEventListener("click", function (event) {
+    if (event.target === episodeActionBackdrop) {
+      episodeActionBackdrop.classList.add("hidden");
+    }
+  });
+
+  actionPlayNextBtn.addEventListener("click", async function () {
+    episodeActionBackdrop.classList.add("hidden");
+    if (state.actionTarget) {
+      await addToQueue(state.actionTarget.episode, state.actionTarget.podcast, "top");
+    }
+  });
+
+  actionPlayLastBtn.addEventListener("click", async function () {
+    episodeActionBackdrop.classList.add("hidden");
+    if (state.actionTarget) {
+      await addToQueue(state.actionTarget.episode, state.actionTarget.podcast, "bottom");
+    }
+  });
+
+  speedBtn.addEventListener("click", function () {
+    state.playbackRateIndex = (state.playbackRateIndex + 1) % state.playbackRates.length;
+    const rate = state.playbackRates[state.playbackRateIndex];
+    audioElement.playbackRate = rate;
+    speedBtn.textContent = rate + "×";
+  });
+
+  progressSlider.addEventListener("input", function () {
+    state.isSeeking = true;
+    const duration = audioElement.duration;
+    if (Number.isFinite(duration) && duration > 0) {
+      const previewTime = (Number(progressSlider.value) / 100) * duration;
+      currentTimeLabel.textContent = formatTime(previewTime);
+      remainingTimeLabel.textContent = "-" + formatTime(duration - previewTime);
+    }
+  });
+
+  progressSlider.addEventListener("change", function () {
+    const duration = audioElement.duration;
+    if (Number.isFinite(duration) && duration > 0) {
+      audioElement.currentTime = (Number(progressSlider.value) / 100) * duration;
+      syncHistoryToServer(false);
+    }
+    state.isSeeking = false;
+  });
+
+  audioElement.addEventListener("timeupdate", function () {
+    const current = audioElement.currentTime || 0;
+    const duration = audioElement.duration;
+    if (!state.isSeeking) {
+      currentTimeLabel.textContent = formatTime(current);
+      if (Number.isFinite(duration) && duration > 0) {
+        progressSlider.value = String((current / duration) * 100);
+        remainingTimeLabel.textContent = "-" + formatTime(duration - current);
+      } else {
+        remainingTimeLabel.textContent = "-0:00";
+      }
+    }
+    if (Math.floor(current) > 0 && Math.floor(current) % 10 === 0) {
+      syncHistoryToServer(false);
+    }
+  });
+
+  audioElement.addEventListener("play", updatePlayButtonsUI);
+  audioElement.addEventListener("pause", function () {
+    updatePlayButtonsUI();
+    syncHistoryToServer(false);
+  });
+  audioElement.addEventListener("ended", async function () {
+    updatePlayButtonsUI();
+    await syncHistoryToServer(true);
+    if (state.queue.length > 0) {
+      await handleNextTrack();
+    }
+  });
+
+  playerMicCircleBtn.addEventListener("click", startInstantVoiceCapture);
+  playerWriteNoteBtn.addEventListener("click", openWrittenNoteSheet);
+
+  closeVoiceSheetBtn.addEventListener("click", function () {
+    closeVoiceSheet(true);
+  });
+
+  voiceStopSendBtn.addEventListener("click", function () {
+    if (!state.voiceSessionActive) {
+      startInstantVoiceCapture();
+      return;
+    }
+    if (state.voicePhase === "speaking") {
+      stopAllTts();
+      state.voicePhase = "listening";
+      voiceStatusTitle.textContent = "Écoute en cours…";
+      return;
+    }
+    if (state.voicePhase === "listening" && state.liveTranscriptBuffer) {
+      flushSpokenUtterance();
+      return;
+    }
+    if (!state.speechRecognition) {
+      startContinuousVoiceSession();
+    }
+  });
+
+  closeWrittenSheetBtn.addEventListener("click", function () {
+    closeWrittenNoteSheet(true);
+  });
+
+  saveWrittenNoteBtn.addEventListener("click", async function () {
+    const text = writtenNoteTextarea.value.trim();
+    if (!text) {
+      showToast("Écrivez une note avant d'enregistrer");
+      return;
+    }
+
+    const payload = {
+      podcast_title: state.currentPodcast ? state.currentPodcast.title : "Podcast",
+      podcast_artwork: state.currentPodcast ? state.currentPodcast.artwork : "",
+      feed_url: state.currentPodcast ? state.currentPodcast.feed_url : "",
+      episode_title: state.currentEpisode ? state.currentEpisode.title : "Épisode",
+      audio_url: state.currentEpisode ? state.currentEpisode.audio_url : "",
+      timestamp_seconds: state.pendingTimestampSeconds,
+      timestamp_label: formatTime(state.pendingTimestampSeconds),
+      text: text
+    };
+    await fetch("/api/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    state.openPodcastDrawers[payload.podcast_title] = true;
+    state.openEpisodeDrawers[payload.podcast_title + "::" + payload.episode_title] = true;
+    await loadNotes();
+    closeWrittenNoteSheet(true);
+    showToast("Noté à " + payload.timestamp_label);
+  });
+
+  exportMarkdownBtn.addEventListener("click", async function () {
+    if (state.notes.length === 0) {
+      showToast("Aucune note à copier");
+      return;
+    }
+    const lines = ["# Mes notes de podcasts", ""];
+    for (let i = 0; i < state.notes.length; i++) {
+      const note = state.notes[i];
+      const line = "- **[" + note.timestamp_label + "]** *" + note.podcast_title + " — " + note.episode_title + "* : " + note.text;
+      lines.push(line);
+    }
+    await navigator.clipboard.writeText(lines.join("\n"));
+    showToast("Notes copiées en Markdown");
+  });
+}
+
+
+async function initApp() {
+  setupEventListeners();
+  await loadLibrary();
+  await loadHistory();
+  await loadSuggestions();
+  await loadNotes();
+  await loadSharing();
+  await loadQueue();
+}
+
+initApp();
