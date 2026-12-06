@@ -9,7 +9,7 @@
   <title>Podcast Companion</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=14" />
+  <link rel="stylesheet" href="/static/style.css?v=15" />
 </head>
 <body>
   <div id="app-shell">
@@ -168,6 +168,7 @@
     <div id="player-overlay" class="player-overlay hidden">
       <div id="ambient-backdrop" class="ambient-backdrop"></div>
       <div class="player-overlay-inner">
+        <div class="player-grab-handle" aria-hidden="true"></div>
         <div class="player-top-bar">
           <button id="collapse-player-btn" type="button" class="collapse-btn" aria-label="Réduire le lecteur">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -266,27 +267,14 @@
       </div>
     </div>
 
-    <!-- Floating Mini-Player + Enlarged Controls + Balanced 50/50 Actions -->
+    <!-- Compact Single-Row Floating Mini-Player -->
     <div id="mini-player" class="mini-player hidden">
       <div id="mini-open-player-area" class="mini-open-bar" role="button" tabindex="0">
         <img id="mini-artwork" class="mini-artwork" src="" alt="" />
         <div id="mini-episode-title" class="mini-title"></div>
-        <svg class="mini-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-          <polyline points="18 15 12 9 6 15"></polyline>
-        </svg>
       </div>
 
-      <div class="mini-transport-row">
-        <button id="mini-prev-btn" type="button" class="mini-nav-btn" aria-label="Début ou précédent">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <rect x="4" y="5" width="2.4" height="14" rx="1"></rect>
-            <polygon points="14 19 6 12 14 5 14 19"></polygon>
-            <polygon points="22 19 14 12 22 5 22 19"></polygon>
-          </svg>
-        </button>
-
-        <button id="mini-rewind-btn" type="button" class="mini-skip-btn" aria-label="Reculer de 15 secondes">-15s</button>
-
+      <div class="mini-controls">
         <button id="mini-play-btn" type="button" class="mini-play-btn" aria-label="Lecture ou pause">
           <svg id="mini-icon-play" viewBox="0 0 24 24" fill="currentColor">
             <polygon points="7 4 20 12 7 20 7 4"></polygon>
@@ -297,35 +285,12 @@
           </svg>
         </button>
 
-        <button id="mini-forward-btn" type="button" class="mini-skip-btn" aria-label="Avancer de 15 secondes">+15s</button>
-
-        <button id="mini-next-btn" type="button" class="mini-nav-btn" aria-label="Épisode suivant">
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <polygon points="2 19 10 12 2 5 2 19"></polygon>
-            <polygon points="10 19 18 12 10 5 10 19"></polygon>
-            <rect x="17.6" y="5" width="2.4" height="14" rx="1"></rect>
+        <button id="mini-forward-btn" type="button" class="mini-skip-btn" aria-label="Avancer de 15 secondes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-3.3-6.95"></path>
+            <polyline points="21 3 21 8 16 8"></polyline>
           </svg>
-        </button>
-      </div>
-
-      <div class="mini-bottom-actions">
-        <button id="mini-write-note-btn" type="button" class="mini-half-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 20h9"></path>
-            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
-          </svg>
-          <span>Note écrite</span>
-        </button>
-
-        <button id="mini-mic-circle-btn" type="button" class="mini-half-btn mic-half" aria-label="Parler au micro">
-          <span class="mic-inner-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
-              <rect x="9" y="2" width="6" height="12" rx="3"></rect>
-              <path d="M5 10a7 7 0 0 0 14 0"></path>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-            </svg>
-          </span>
+          <span>15</span>
         </button>
       </div>
     </div>
@@ -500,6 +465,6 @@
   <div id="toast" class="toast hidden"></div>
   <audio id="audio-element" preload="metadata" playsinline></audio>
 
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>

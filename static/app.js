@@ -106,15 +106,10 @@ const miniPlayer = document.getElementById("mini-player");
 const miniOpenPlayerArea = document.getElementById("mini-open-player-area");
 const miniArtwork = document.getElementById("mini-artwork");
 const miniEpisodeTitle = document.getElementById("mini-episode-title");
-const miniPrevBtn = document.getElementById("mini-prev-btn");
-const miniRewindBtn = document.getElementById("mini-rewind-btn");
 const miniPlayBtn = document.getElementById("mini-play-btn");
 const miniIconPlay = document.getElementById("mini-icon-play");
 const miniIconPause = document.getElementById("mini-icon-pause");
 const miniForwardBtn = document.getElementById("mini-forward-btn");
-const miniNextBtn = document.getElementById("mini-next-btn");
-const miniWriteNoteBtn = document.getElementById("mini-write-note-btn");
-const miniMicCircleBtn = document.getElementById("mini-mic-circle-btn");
 
 const notesEmptyState = document.getElementById("notes-empty-state");
 const notesContainer = document.getElementById("notes-container");
@@ -269,6 +264,9 @@ function openFullPlayer() {
   if (!state.currentEpisode) {
     return;
   }
+  playerOverlay.style.transition = "";
+  playerOverlay.style.transform = "";
+  playerOverlay.scrollTop = 0;
   playerOverlay.classList.remove("hidden");
   if (state.currentPodcast && state.currentPodcast.artwork) {
     ambientBackdrop.style.backgroundImage = 'url("' + state.currentPodcast.artwork + '")';
@@ -277,7 +275,94 @@ function openFullPlayer() {
 
 
 function closeFullPlayer() {
+  playerOverlay.style.transition = "";
+  playerOverlay.style.transform = "";
   playerOverlay.classList.add("hidden");
+}
+
+
+function updateProgressSliderFill(pctValue) {
+  const safePct = Math.max(0, Math.min(100, Number(pctValue) || 0));
+  progressSlider.style.setProperty("--progress-pct", safePct + "%");
+}
+
+
+function setupPlayerSwipeToClose() {
+  let startY = 0;
+  let startX = 0;
+  let currentDy = 0;
+  let isTracking = false;
+  let isDraggingDown = false;
+
+  playerOverlay.addEventListener("touchstart", function (event) {
+    if (event.touches.length !== 1 || playerOverlay.classList.contains("hidden")) {
+      isTracking = false;
+      return;
+    }
+    const target = event.target;
+    if (target && target.closest("#progress-slider, input, button, .queue-drag-handle, .queue-list")) {
+      isTracking = false;
+      return;
+    }
+    if (playerOverlay.scrollTop > 4) {
+      isTracking = false;
+      return;
+    }
+    startY = event.touches[0].clientY;
+    startX = event.touches[0].clientX;
+    currentDy = 0;
+    isTracking = true;
+    isDraggingDown = false;
+  }, { passive: true });
+
+  playerOverlay.addEventListener("touchmove", function (event) {
+    if (!isTracking || event.touches.length !== 1) {
+      return;
+    }
+    const touch = event.touches[0];
+    const dy = touch.clientY - startY;
+    const dx = touch.clientX - startX;
+
+    if (!isDraggingDown) {
+      if (Math.abs(dy) < 10 && Math.abs(dx) < 10) {
+        return;
+      }
+      if (dy > 0 && dy > Math.abs(dx) * 1.2 && playerOverlay.scrollTop <= 4) {
+        isDraggingDown = true;
+        playerOverlay.style.transition = "none";
+      } else {
+        isTracking = false;
+        return;
+      }
+    }
+
+    currentDy = Math.max(0, dy);
+    playerOverlay.style.transform = "translateY(" + currentDy + "px)";
+    event.preventDefault();
+  }, { passive: false });
+
+  function finishSwipe() {
+    if (!isTracking) {
+      return;
+    }
+    isTracking = false;
+    if (!isDraggingDown) {
+      return;
+    }
+    isDraggingDown = false;
+    playerOverlay.style.transition = "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
+    if (currentDy > 85) {
+      playerOverlay.style.transform = "translateY(100%)";
+      setTimeout(function () {
+        closeFullPlayer();
+      }, 200);
+    } else {
+      playerOverlay.style.transform = "translateY(0)";
+    }
+  }
+
+  playerOverlay.addEventListener("touchend", finishSwipe);
+  playerOverlay.addEventListener("touchcancel", finishSwipe);
 }
 
 
@@ -822,11 +907,16 @@ function playEpisode(episode, podcast, startSeconds, episodeList, options) {
 
   const targetTime = typeof startSeconds === "number" ? startSeconds : 0;
   if (audioElement.src !== episode.audio_url) {
+    progressSlider.value = "0";
+    updateProgressSliderFill(0);
     audioElement.src = episode.audio_url;
     audioElement.addEventListener("loadedmetadata", function onMeta() {
       audioElement.removeEventListener("loadedmetadata", onMeta);
       if (targetTime > 0 && targetTime < audioElement.duration) {
         audioElement.currentTime = targetTime;
+        const pct = (targetTime / audioElement.duration) * 100;
+        progressSlider.value = String(pct);
+        updateProgressSliderFill(pct);
       }
       audioElement.playbackRate = state.playbackRates[state.playbackRateIndex];
       audioElement.play().catch(function () {
@@ -2619,37 +2709,14 @@ function setupEventListeners() {
     }
   });
 
-  miniPrevBtn.addEventListener("click", function (event) {
-    event.stopPropagation();
-    handlePrevTrack();
-  });
-
-  miniRewindBtn.addEventListener("click", function (event) {
-    event.stopPropagation();
-    seekRelative(-15);
-  });
-
   miniForwardBtn.addEventListener("click", function (event) {
     event.stopPropagation();
     seekRelative(15);
   });
 
-  miniNextBtn.addEventListener("click", function (event) {
-    event.stopPropagation();
-    handleNextTrack();
-  });
-
   miniOpenPlayerArea.addEventListener("click", openFullPlayer);
 
-  miniMicCircleBtn.addEventListener("click", function (event) {
-    event.stopPropagation();
-    startInstantVoiceCapture();
-  });
-
-  miniWriteNoteBtn.addEventListener("click", function (event) {
-    event.stopPropagation();
-    openWrittenNoteSheet();
-  });
+  setupPlayerSwipeToClose();
 
   prevBtn.addEventListener("click", handlePrevTrack);
 
@@ -2702,6 +2769,7 @@ function setupEventListeners() {
 
   progressSlider.addEventListener("input", function () {
     state.isSeeking = true;
+    updateProgressSliderFill(progressSlider.value);
     const duration = audioElement.duration;
     if (Number.isFinite(duration) && duration > 0) {
       const previewTime = (Number(progressSlider.value) / 100) * duration;
@@ -2725,9 +2793,12 @@ function setupEventListeners() {
     if (!state.isSeeking) {
       currentTimeLabel.textContent = formatTime(current);
       if (Number.isFinite(duration) && duration > 0) {
-        progressSlider.value = String((current / duration) * 100);
+        const pct = (current / duration) * 100;
+        progressSlider.value = String(pct);
+        updateProgressSliderFill(pct);
         remainingTimeLabel.textContent = "-" + formatTime(duration - current);
       } else {
+        updateProgressSliderFill(0);
         remainingTimeLabel.textContent = "-0:00";
       }
     }
