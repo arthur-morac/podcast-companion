@@ -14,7 +14,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --radius-lg: 4px;
   --radius-md: 4px;
-  --tab-bar-height: 62px;
+  --tab-bar-height: 52px;
   --mini-player-height: 58px;
 }
 
@@ -1957,8 +1957,9 @@ body {
   bottom: 0;
   width: 100%;
   max-width: 540px;
-  height: calc(var(--tab-bar-height) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
+  height: auto;
+  padding-top: 6px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
   background: rgba(250, 249, 246, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -1967,31 +1968,61 @@ body {
   align-items: center;
   justify-content: space-around;
   z-index: 30;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .tab-btn {
   border: none;
   background: transparent;
-  color: var(--text-secondary);
+  color: #5A5854;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   font-family: var(--font-sans);
   font-size: 10px;
-  font-weight: 600;
-  padding: 6px 10px;
+  font-weight: 500;
+  padding: 2px 12px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.tab-btn svg {
-  width: 22px;
-  height: 22px;
+.tab-btn span {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tab-btn i {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.tab-btn .tab-icon-inactive {
+  display: inline-block;
+  color: #5A5854;
+}
+
+.tab-btn .tab-icon-active {
+  display: none;
 }
 
 .tab-btn.active {
-  color: var(--accent);
+  color: #0B4F8A;
+}
+
+.tab-btn.active .tab-icon-inactive {
+  display: none;
+}
+
+.tab-btn.active .tab-icon-active {
+  display: inline-block;
+  color: #0B4F8A;
 }
 
 /* Sheets */
@@ -2137,13 +2168,13 @@ body {
   left: 50%;
   transform: translateX(-50%);
   top: calc(16px + env(safe-area-inset-top));
-  background: var(--text-primary);
-  color: var(--bg-primary);
-  border: 1px solid var(--separator);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--search-border);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 10px 18px;
+  padding: 9px 16px;
   border-radius: 4px;
   z-index: 60;
 }

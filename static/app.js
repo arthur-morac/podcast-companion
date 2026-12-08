@@ -300,6 +300,7 @@ function attachSwipeGesture(element, options) {
   }
   const direction = options.direction || "down";
   const threshold = options.threshold || 80;
+  const edgeStartMaxX = options.edgeStartMaxX || 0;
   const ignoreSelector = options.ignoreSelector || "";
   const animateElement = options.animateElement || null;
   const canStart = options.canStart || null;
@@ -325,7 +326,15 @@ function attachSwipeGesture(element, options) {
       isTracking = false;
       return;
     }
-    startX = event.touches[0].clientX;
+    const clientX = event.touches[0].clientX;
+    if (edgeStartMaxX > 0) {
+      const rect = element.getBoundingClientRect();
+      if (clientX - rect.left > edgeStartMaxX) {
+        isTracking = false;
+        return;
+      }
+    }
+    startX = clientX;
     startY = event.touches[0].clientY;
     startTime = Date.now();
     currentDelta = 0;
@@ -441,6 +450,7 @@ function setupNavigationSwipes() {
   attachSwipeGesture(podcastDetailOverlay, {
     direction: "right",
     threshold: 80,
+    edgeStartMaxX: 32,
     ignoreSelector: "button, a, input",
     animateElement: podcastDetailOverlay,
     canStart: function () {
@@ -1145,17 +1155,31 @@ async function openAnyPodcast(item) {
     showToast("Flux introuvable pour ce podcast");
     return;
   }
-  showToast("Ouverture de " + item.title + "…");
+  state.selectedPodcast = item;
+  state.selectedEpisodes = [];
+  podcastDetailOverlay.style.transition = "";
+  podcastDetailOverlay.style.transform = "";
+  podcastDetailOverlay.scrollTop = 0;
+  podcastDetailOverlay.classList.remove("hidden");
+
+  detailArtwork.src = item.artwork || "/static/apple-touch-icon.png";
+  detailTitle.textContent = item.title || "Podcast";
+  detailAuthor.textContent = item.author || "";
+  detailDescription.textContent = "Chargement des épisodes…";
+  episodesList.innerHTML = "";
+  episodeCountLabel.textContent = "";
+  updateSaveButtonLabel();
+
   try {
     const response = await fetch("/api/resolve-podcast?podcast_id=" + encodeURIComponent(item.id));
     const data = await response.json();
     if (data.podcast && data.podcast.feed_url) {
       openPodcastDetail(data.podcast);
     } else {
-      showToast("Flux masqué par Apple : collez son lien Radio France ou RSS dans Découvrir.");
+      detailDescription.textContent = "Flux masqué par Apple : collez son lien Radio France ou RSS dans Découvrir.";
     }
   } catch (e) {
-    showToast("Impossible de résoudre le flux de ce podcast.");
+    detailDescription.textContent = "Impossible de résoudre le flux de ce podcast.";
   }
 }
 
@@ -1530,30 +1554,68 @@ function renderEpisodesList() {
     row.appendChild(playCircle);
 
     let touchStartX = 0;
+    let touchStartY = 0;
     let touchDeltaX = 0;
+    let canRowSwipe = false;
+    let rowSwipeLocked = false;
     let didSwipe = false;
 
     row.addEventListener("touchstart", function (ev) {
-      if (ev.touches.length === 1) {
-        touchStartX = ev.touches[0].clientX;
-        touchDeltaX = 0;
-        didSwipe = false;
+      if (ev.touches.length !== 1) {
+        canRowSwipe = false;
+        return;
       }
+      const clientX = ev.touches[0].clientX;
+      const detailLeft = podcastDetailOverlay.getBoundingClientRect().left;
+      if (clientX - detailLeft <= 32) {
+        canRowSwipe = false;
+        return;
+      }
+      touchStartX = clientX;
+      touchStartY = ev.touches[0].clientY;
+      touchDeltaX = 0;
+      canRowSwipe = true;
+      rowSwipeLocked = false;
+      didSwipe = false;
     }, { passive: true });
 
     row.addEventListener("touchmove", function (ev) {
-      if (ev.touches.length === 1) {
-        touchDeltaX = ev.touches[0].clientX - touchStartX;
-        if (Math.abs(touchDeltaX) > 16) {
+      if (!canRowSwipe || ev.touches.length !== 1) {
+        return;
+      }
+      const dx = ev.touches[0].clientX - touchStartX;
+      const dy = ev.touches[0].clientY - touchStartY;
+
+      if (!rowSwipeLocked) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+          return;
+        }
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+          rowSwipeLocked = true;
           didSwipe = true;
-          const clamped = Math.max(-110, Math.min(110, touchDeltaX));
-          row.style.transform = "translateX(" + clamped + "px)";
-          swipeBg.style.opacity = "1";
+          row.style.transition = "none";
+        } else {
+          canRowSwipe = false;
+          return;
         }
       }
-    }, { passive: true });
 
-    row.addEventListener("touchend", function () {
+      touchDeltaX = dx;
+      const clamped = Math.max(-110, Math.min(110, touchDeltaX));
+      row.style.transform = "translateX(" + clamped + "px)";
+      swipeBg.style.opacity = "1";
+      if (ev.cancelable) {
+        ev.preventDefault();
+      }
+    }, { passive: false });
+
+    function finishRowSwipe() {
+      if (!canRowSwipe) {
+        return;
+      }
+      canRowSwipe = false;
+      rowSwipeLocked = false;
+      row.style.transition = "transform 0.18s ease";
       row.style.transform = "translateX(0px)";
       swipeBg.style.opacity = "0";
       if (touchDeltaX > 68) {
@@ -1562,7 +1624,10 @@ function renderEpisodesList() {
         addToQueue(ep, state.selectedPodcast, "bottom");
       }
       touchDeltaX = 0;
-    });
+    }
+
+    row.addEventListener("touchend", finishRowSwipe);
+    row.addEventListener("touchcancel", finishRowSwipe);
 
     row.addEventListener("click", function () {
       if (didSwipe) {
@@ -1631,7 +1696,8 @@ function buildPodcastTree(notes, takeaways) {
     if (!podNode.episodeMap[episodeName]) {
       podNode.episodeMap[episodeName] = {
         episodeTitle: episodeName,
-        items: []
+        items: [],
+        takeawayCount: 0
       };
       podNode.episodeOrder.push(episodeName);
     }
@@ -1644,10 +1710,11 @@ function buildPodcastTree(notes, takeaways) {
     const tk = takeaways[takeawayKeys[k]];
     const podcastName = tk.podcast_title || "Podcast";
     const episodeName = tk.episode_title || "Épisode";
+    const hasPoints = Array.isArray(tk.points) && tk.points.length > 0;
     if (!podcastMap[podcastName]) {
       podcastMap[podcastName] = {
         podcastTitle: podcastName,
-        artwork: tk.podcast_artwork || "/static/icon.svg",
+        artwork: tk.podcast_artwork || "/static/apple-touch-icon.png",
         totalCount: 0,
         episodeMap: {},
         episodeOrder: []
@@ -1658,9 +1725,14 @@ function buildPodcastTree(notes, takeaways) {
     if (!podNode.episodeMap[episodeName]) {
       podNode.episodeMap[episodeName] = {
         episodeTitle: episodeName,
-        items: []
+        items: [],
+        takeawayCount: 0
       };
       podNode.episodeOrder.push(episodeName);
+    }
+    if (hasPoints) {
+      podNode.episodeMap[episodeName].takeawayCount = 1;
+      podNode.totalCount = podNode.totalCount + 1;
     }
   }
 
@@ -1906,7 +1978,8 @@ function renderNotes() {
 
         const epCount = document.createElement("span");
         epCount.className = "notion-count-pill";
-        epCount.textContent = String(epNode.items.length);
+        const epTotalCount = epNode.items.length + (epNode.takeawayCount || 0);
+        epCount.textContent = String(epTotalCount);
 
         epToggle.appendChild(epChevron);
         epToggle.appendChild(epLabel);
