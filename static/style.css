@@ -564,17 +564,44 @@ body {
   font-weight: 500;
 }
 
-.detail-description {
+.detail-description-wrap {
+  width: 100%;
   margin: 0 0 16px;
+}
+
+.detail-description {
+  width: 100%;
+  margin: 0;
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text-secondary);
+  text-align: justify;
+  text-justify: inter-word;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.detail-description.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.detail-desc-toggle {
+  display: block;
+  margin: 4px 0 0 auto;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .apple-primary-btn {

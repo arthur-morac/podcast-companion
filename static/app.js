@@ -75,6 +75,7 @@ const detailArtwork = document.getElementById("detail-artwork");
 const detailTitle = document.getElementById("detail-title");
 const detailAuthor = document.getElementById("detail-author");
 const detailDescription = document.getElementById("detail-description");
+const detailDescToggle = document.getElementById("detail-desc-toggle");
 const playLatestBtn = document.getElementById("play-latest-btn");
 const episodeCountLabel = document.getElementById("episode-count-label");
 const episodesList = document.getElementById("episodes-list");
@@ -1164,7 +1165,10 @@ async function openAnyPodcast(item) {
   detailArtwork.src = item.artwork || "/static/apple-touch-icon.png";
   detailTitle.textContent = item.title || "Podcast";
   detailAuthor.textContent = item.author || "";
+  detailDescription.classList.remove("expanded");
   detailDescription.textContent = "Chargement des épisodes…";
+  detailDescToggle.classList.add("hidden");
+  detailDescToggle.textContent = "Plus…";
   episodesList.innerHTML = "";
   episodeCountLabel.textContent = "";
   updateSaveButtonLabel();
@@ -1459,10 +1463,13 @@ async function openPodcastDetail(podcast) {
   podcastDetailOverlay.scrollTop = 0;
   podcastDetailOverlay.classList.remove("hidden");
 
-  detailArtwork.src = podcast.artwork || "/static/icon.svg";
+  detailArtwork.src = podcast.artwork || "/static/apple-touch-icon.png";
   detailTitle.textContent = podcast.title || "Podcast";
   detailAuthor.textContent = podcast.author || "";
+  detailDescription.classList.remove("expanded");
   detailDescription.textContent = "Chargement des épisodes…";
+  detailDescToggle.classList.add("hidden");
+  detailDescToggle.textContent = "Plus…";
   episodesList.innerHTML = "";
   episodeCountLabel.textContent = "";
   updateSaveButtonLabel();
@@ -1476,7 +1483,13 @@ async function openPodcastDetail(podcast) {
         podcast.artwork = data.podcast.artwork;
         detailArtwork.src = data.podcast.artwork;
       }
-      detailDescription.textContent = data.podcast.description || "";
+      const descText = (data.podcast.description || "").trim();
+      detailDescription.textContent = descText;
+      if (descText) {
+        detailDescToggle.classList.remove("hidden");
+      } else {
+        detailDescToggle.classList.add("hidden");
+      }
     }
     state.selectedEpisodes = data.episodes || [];
     episodeCountLabel.textContent = state.selectedEpisodes.length + " épisodes";
@@ -2879,6 +2892,11 @@ function setupEventListeners() {
   });
 
   backFromDetailBtn.addEventListener("click", closePodcastDetail);
+
+  detailDescToggle.addEventListener("click", function () {
+    const isExpanded = detailDescription.classList.toggle("expanded");
+    detailDescToggle.textContent = isExpanded ? "Moins" : "Plus…";
+  });
 
   toggleSavePodcastBtn.addEventListener("click", async function () {
     if (!state.selectedPodcast) {
