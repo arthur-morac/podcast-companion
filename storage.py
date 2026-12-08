@@ -19,28 +19,7 @@ DEFAULT_PODCAST = {
     "genre": "Histoire"
 }
 
-DEFAULT_FRIEND_PICKS = [
-    {
-        "id": "friend_1",
-        "friend_name": "Lucas",
-        "comment": "Incroyable épisode sur les grands procès historiques, parfait pour courir.",
-        "podcast_id": "1718035657",
-        "podcast_title": "En 6 dates clés",
-        "author": "France Inter",
-        "feed_url": "https://radiofrance-podcast.net/podcast09/podcast_f265a768-2a3e-4343-bad2-606a71a16f68.xml",
-        "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/05/c3/87/05c3872c-7a94-d714-88c3-d4f9c1d009ba/mza_7920125300141385790.jpg/600x600bb.jpg"
-    },
-    {
-        "id": "friend_2",
-        "friend_name": "Camille",
-        "comment": "Je viens de finir ce podcast de récit intime, hyper prenant du début à la fin.",
-        "podcast_id": "1152180268",
-        "podcast_title": "Transfert",
-        "author": "Slate.fr",
-        "feed_url": "",
-        "artwork": "https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/1c/71/3b/1c713b7c-184a-a6a8-38aa-8405044406e1/mza_1124372395626707305.jpg/600x600bb.jpg"
-    }
-]
+DEFAULT_FRIEND_PICKS = []
 
 
 def ensure_storage_file():

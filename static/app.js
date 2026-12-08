@@ -113,7 +113,6 @@ const miniForwardBtn = document.getElementById("mini-forward-btn");
 
 const notesEmptyState = document.getElementById("notes-empty-state");
 const notesContainer = document.getElementById("notes-container");
-const exportMarkdownBtn = document.getElementById("export-markdown-btn");
 
 const friendsList = document.getElementById("friends-list");
 const myRecsList = document.getElementById("my-recs-list");
@@ -2086,6 +2085,12 @@ async function loadSharing() {
 
 function renderSharing() {
   friendsList.innerHTML = "";
+  if (state.friendsActivity.length === 0) {
+    const emptyFriends = document.createElement("div");
+    emptyFriends.className = "muted-label";
+    emptyFriends.textContent = "Aucune écoute partagée par vos amis pour le moment.";
+    friendsList.appendChild(emptyFriends);
+  }
   for (let i = 0; i < state.friendsActivity.length; i++) {
     const item = state.friendsActivity[i];
     const card = document.createElement("div");
@@ -3103,21 +3108,6 @@ function setupEventListeners() {
     await loadNotes();
     closeWrittenNoteSheet(true);
     showToast("Noté à " + payload.timestamp_label);
-  });
-
-  exportMarkdownBtn.addEventListener("click", async function () {
-    if (state.notes.length === 0) {
-      showToast("Aucune note à copier");
-      return;
-    }
-    const lines = ["# Mes notes de podcasts", ""];
-    for (let i = 0; i < state.notes.length; i++) {
-      const note = state.notes[i];
-      const line = "- **[" + note.timestamp_label + "]** *" + note.podcast_title + " — " + note.episode_title + "* : " + note.text;
-      lines.push(line);
-    }
-    await navigator.clipboard.writeText(lines.join("\n"));
-    showToast("Notes copiées en Markdown");
   });
 }
 
