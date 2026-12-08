@@ -1367,15 +1367,44 @@ function renderDiscoverCategories() {
 }
 
 
+let searchDebounceTimer = null;
+let searchAbortController = null;
+let searchRequestCounter = 0;
+
 async function performSearch(query) {
+  const cleaned = (query || "").trim();
+  if (!cleaned) {
+    searchSection.classList.add("hidden");
+    return;
+  }
+  searchRequestCounter += 1;
+  const requestId = searchRequestCounter;
+
+  if (searchAbortController) {
+    searchAbortController.abort();
+  }
+  searchAbortController = new AbortController();
+
   searchSection.classList.remove("hidden");
-  searchResultsList.innerHTML = '<div class="muted-label">Recherche en cours…</div>';
+  if (searchResultsList.children.length === 0) {
+    searchResultsList.innerHTML = '<div class="muted-label">Recherche en cours…</div>';
+  }
   try {
-    const response = await fetch("/api/search?q=" + encodeURIComponent(query));
+    const response = await fetch("/api/search?q=" + encodeURIComponent(cleaned), {
+      signal: searchAbortController.signal
+    });
     const data = await response.json();
+    if (requestId !== searchRequestCounter) {
+      return;
+    }
     renderSearchResults(data.results || []);
   } catch (error) {
-    searchResultsList.innerHTML = '<div class="muted-label">Impossible de charger les résultats.</div>';
+    if (error && error.name === "AbortError") {
+      return;
+    }
+    if (requestId === searchRequestCounter) {
+      searchResultsList.innerHTML = '<div class="muted-label">Impossible de charger les résultats.</div>';
+    }
   }
 }
 
@@ -1393,7 +1422,7 @@ function renderSearchResults(results) {
     row.className = "search-row";
 
     const img = document.createElement("img");
-    img.src = item.artwork || "/static/icon.svg";
+    img.src = item.artwork || "/static/apple-touch-icon.png";
     img.alt = item.title;
 
     const info = document.createElement("div");
@@ -1410,25 +1439,11 @@ function renderSearchResults(results) {
     info.appendChild(title);
     info.appendChild(sub);
 
-    const badge = document.createElement("span");
-    if (item.feed_url) {
-      badge.className = "search-row-badge ready";
-      badge.textContent = "RSS OK";
-    } else {
-      badge.className = "search-row-badge";
-      badge.textContent = "Lien requis";
-    }
-
     row.appendChild(img);
     row.appendChild(info);
-    row.appendChild(badge);
 
     row.addEventListener("click", function () {
-      if (!item.feed_url) {
-        showToast("Flux masqué par Apple : collez le lien Radio France ou RSS.");
-        return;
-      }
-      openPodcastDetail(item);
+      openAnyPodcast(item);
     });
 
     searchResultsList.appendChild(row);
@@ -2805,6 +2820,10 @@ function setupEventListeners() {
 
   searchForm.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
     const query = searchInput.value.trim();
     if (query) {
       performSearch(query);
@@ -2812,20 +2831,50 @@ function setupEventListeners() {
   });
 
   searchInput.addEventListener("input", function () {
-    if (searchInput.value.trim()) {
-      clearSearchBtn.classList.remove("hidden");
-    } else {
+    const query = searchInput.value.trim();
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    if (!query) {
+      if (searchAbortController) {
+        searchAbortController.abort();
+      }
       clearSearchBtn.classList.add("hidden");
+      searchSection.classList.add("hidden");
+      searchResultsList.innerHTML = "";
+      return;
+    }
+    clearSearchBtn.classList.remove("hidden");
+    if (query.length >= 2 || query.indexOf("http") === 0) {
+      searchDebounceTimer = setTimeout(function () {
+        performSearch(query);
+      }, 280);
     }
   });
 
   clearSearchBtn.addEventListener("click", function () {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    if (searchAbortController) {
+      searchAbortController.abort();
+    }
     searchInput.value = "";
     clearSearchBtn.classList.add("hidden");
     searchSection.classList.add("hidden");
+    searchResultsList.innerHTML = "";
   });
 
   closeSearchBtn.addEventListener("click", function () {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+    if (searchAbortController) {
+      searchAbortController.abort();
+    }
     searchSection.classList.add("hidden");
   });
 
@@ -2868,11 +2917,34 @@ function setupEventListeners() {
     recSheetBackdrop.classList.add("hidden");
   });
 
+  let recSearchTimer = null;
   recSearchForm.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (recSearchTimer) {
+      clearTimeout(recSearchTimer);
+      recSearchTimer = null;
+    }
     const q = recSearchInput.value.trim();
     if (q) {
       searchRecPodcasts(q);
+    }
+  });
+
+  recSearchInput.addEventListener("input", function () {
+    if (recSearchTimer) {
+      clearTimeout(recSearchTimer);
+      recSearchTimer = null;
+    }
+    const q = recSearchInput.value.trim();
+    if (!q) {
+      recSearchResults.classList.add("hidden");
+      recSearchResults.innerHTML = "";
+      return;
+    }
+    if (q.length >= 2) {
+      recSearchTimer = setTimeout(function () {
+        searchRecPodcasts(q);
+      }, 280);
     }
   });
 
