@@ -59,8 +59,8 @@ const TAB_TITLES = {
   share: "Partager"
 };
 
-const historySwipeRow = document.getElementById("history-swipe-row");
-const suggestionsSwipeRow = document.getElementById("suggestions-swipe-row");
+const homeHeroRow = document.getElementById("home-hero-row");
+const topShowsSwipeRow = document.getElementById("top-shows-swipe-row");
 const librarySwipeRow = document.getElementById("library-swipe-row");
 
 const searchForm = document.getElementById("search-form");
@@ -69,6 +69,8 @@ const clearSearchBtn = document.getElementById("clear-search-btn");
 const closeSearchBtn = document.getElementById("close-search-btn");
 const searchSection = document.getElementById("search-section");
 const searchResultsList = document.getElementById("search-results-list");
+const discoverFeaturedSection = document.getElementById("discover-featured-section");
+const discoverFeaturedRow = document.getElementById("discover-featured-row");
 const categoriesContainer = document.getElementById("categories-container");
 
 const podcastDetailOverlay = document.getElementById("podcast-detail-overlay");
@@ -435,6 +437,39 @@ function applyPlayerAmbientTheme(artworkUrl) {
     ambientBackdrop.style.background =
       "radial-gradient(circle at 50% 24%, rgba(" + r + ", " + g + ", " + b + ", 0.28) 0%, rgba(" + r + ", " + g + ", " + b + ", 0.10) 45%, rgba(250, 249, 246, 0) 78%)";
     ambientBackdrop.style.opacity = "1";
+  });
+}
+
+
+function buildRichDarkGradientFromRgb(rgb) {
+  const lum = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
+  const maxLum = 118;
+  let scale = 1;
+  if (lum > maxLum && lum > 0) {
+    scale = maxLum / lum;
+  }
+  const r1 = Math.max(18, Math.round(rgb.r * scale));
+  const g1 = Math.max(18, Math.round(rgb.g * scale));
+  const b1 = Math.max(24, Math.round(rgb.b * scale));
+  const r2 = Math.max(12, Math.round(r1 * 0.62));
+  const g2 = Math.max(12, Math.round(g1 * 0.62));
+  const b2 = Math.max(16, Math.round(b1 * 0.62));
+  return "linear-gradient(135deg, rgb(" + r1 + ", " + g1 + ", " + b1 + ") 0%, rgb(" + r2 + ", " + g2 + ", " + b2 + ") 100%)";
+}
+
+
+function applyRichCardBackground(cardElement, artworkUrl, fallbackGradient) {
+  if (fallbackGradient) {
+    cardElement.style.background = fallbackGradient;
+  }
+  if (!artworkUrl) {
+    return;
+  }
+  buildArtworkColorRgb(artworkUrl).then(function (rgb) {
+    if (!rgb) {
+      return;
+    }
+    cardElement.style.background = buildRichDarkGradientFromRgb(rgb);
   });
 }
 
@@ -1573,6 +1608,7 @@ async function openAnyPodcast(item) {
   podcastDetailOverlay.classList.remove("hidden");
 
   detailArtwork.src = item.artwork || "/static/apple-touch-icon.png";
+  applyDetailArtworkTheme(item.artwork || "", "");
   detailTitle.textContent = item.title || "Podcast";
   detailAuthor.textContent = item.author || "";
   detailDescription.classList.remove("expanded");
@@ -1597,96 +1633,345 @@ async function openAnyPodcast(item) {
 }
 
 
+const HERO_CARD_FALLBACKS = [
+  "linear-gradient(135deg, #1E3A5F 0%, #0F233C 100%)",
+  "linear-gradient(135deg, #4B2E39 0%, #2B1820 100%)",
+  "linear-gradient(135deg, #214E3E 0%, #122E24 100%)",
+  "linear-gradient(135deg, #543C24 0%, #302112 100%)",
+  "linear-gradient(135deg, #35305C 0%, #1D1A36 100%)",
+  "linear-gradient(135deg, #5C2824 0%, #341513 100%)"
+];
+
+const DISCOVER_CATEGORY_HOOKS = {
+  "Actualités": "L'essentiel de l'actualité décrypté chaque matin.",
+  "Histoire": "Plongez dans les grands récits qui ont façonné le monde.",
+  "Sport": "Analyses, coulisses et grands moments de sport.",
+  "Philosophie & Société": "Des idées fortes pour prendre du recul au quotidien.",
+  "Arts": "Création, cinéma, musique et culture vivante.",
+  "Sommeil & Bien-être": "Prenez un moment calme pour souffler et récupérer.",
+  "Humour": "De quoi sourire dès les premières minutes."
+};
+
+
+function formatHeroAgeLabel(rawIso) {
+  if (!rawIso) {
+    return "";
+  }
+  const timestamp = Date.parse(rawIso);
+  if (!Number.isFinite(timestamp)) {
+    return "";
+  }
+  const diffDays = Math.floor((Date.now() - timestamp) / 86400000);
+  if (diffDays <= 0) {
+    return "Aujourd'hui";
+  }
+  if (diffDays === 1) {
+    return "Hier";
+  }
+  return "Il y a " + diffDays + " j";
+}
+
+
+function createHomeHeroResumeCard(entry, cardIndex) {
+  const showNext = Boolean(entry.completed && entry.next_episode);
+  const displayEpisode = showNext ? entry.next_episode : {
+    title: entry.episode_title,
+    audio_url: entry.audio_url,
+    artwork: entry.podcast_artwork
+  };
+  const displayStart = showNext ? 0 : (entry.position_seconds || 0);
+  const artUrl = displayEpisode.artwork || entry.podcast_artwork || "/static/icon.svg";
+
+  const card = document.createElement("div");
+  card.className = "home-hero-card";
+  const fallback = HERO_CARD_FALLBACKS[cardIndex % HERO_CARD_FALLBACKS.length];
+  applyRichCardBackground(card, artUrl, fallback);
+
+  const top = document.createElement("div");
+  top.className = "home-hero-top";
+
+  const artWrap = document.createElement("div");
+  artWrap.className = "home-hero-art-wrap";
+
+  const img = document.createElement("img");
+  img.className = "home-hero-art";
+  img.src = artUrl;
+  img.alt = entry.podcast_title || "Podcast";
+
+  const headerMeta = document.createElement("div");
+  headerMeta.style.minWidth = "0";
+
+  const pill = document.createElement("span");
+  pill.className = "home-hero-pill";
+  const ageLabel = formatHeroAgeLabel(entry.updated_at);
+  if (showNext) {
+    pill.textContent = "Épisode suivant";
+  } else if (ageLabel && ageLabel !== "Aujourd'hui") {
+    pill.textContent = "Reprendre · " + ageLabel;
+  } else {
+    pill.textContent = "Reprendre";
+  }
+
+  const podTitle = document.createElement("div");
+  podTitle.className = "home-hero-podcast";
+  podTitle.textContent = entry.podcast_title || "Podcast";
+
+  headerMeta.appendChild(pill);
+  headerMeta.appendChild(podTitle);
+  artWrap.appendChild(img);
+  artWrap.appendChild(headerMeta);
+
+  const playBtn = document.createElement("div");
+  playBtn.className = "home-hero-play-btn";
+  playBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>';
+
+  top.appendChild(artWrap);
+  top.appendChild(playBtn);
+
+  const body = document.createElement("div");
+  body.className = "home-hero-body";
+
+  const epTitle = document.createElement("div");
+  epTitle.className = "home-hero-title";
+  epTitle.textContent = displayEpisode.title || "Épisode";
+
+  const desc = document.createElement("div");
+  desc.className = "home-hero-desc";
+  if (showNext) {
+    desc.textContent = "Prêt à démarrer dès le début";
+  } else if (entry.duration_seconds > 0) {
+    const remainingSec = Math.max(0, entry.duration_seconds - displayStart);
+    const minLeft = Math.ceil(remainingSec / 60);
+    desc.textContent = "Il reste " + minLeft + " min sur cet épisode";
+  } else {
+    desc.textContent = entry.podcast_author || "Reprendre l'écoute";
+  }
+
+  body.appendChild(epTitle);
+  body.appendChild(desc);
+
+  const footer = document.createElement("div");
+  footer.className = "home-hero-footer";
+
+  const track = document.createElement("div");
+  track.className = "home-hero-progress-track";
+  const fill = document.createElement("div");
+  fill.className = "home-hero-progress-fill";
+  let pct = 0;
+  if (!showNext && entry.duration_seconds > 0) {
+    pct = Math.min(100, Math.round((displayStart / entry.duration_seconds) * 100));
+  }
+  fill.style.width = pct + "%";
+  track.appendChild(fill);
+
+  const timeLabel = document.createElement("span");
+  timeLabel.className = "home-hero-time";
+  const minsDone = Math.floor(displayStart / 60);
+  timeLabel.textContent = minsDone + " min";
+
+  footer.appendChild(track);
+  footer.appendChild(timeLabel);
+
+  card.appendChild(top);
+  card.appendChild(body);
+  card.appendChild(footer);
+
+  card.addEventListener("click", function () {
+    const podObj = {
+      title: entry.podcast_title,
+      author: entry.podcast_author,
+      artwork: entry.podcast_artwork,
+      feed_url: entry.feed_url
+    };
+    playEpisode(displayEpisode, podObj, displayStart);
+  });
+
+  return card;
+}
+
+
+function createHomeHeroSuggestionCard(item, cardIndex) {
+  const artUrl = item.artwork || "/static/icon.svg";
+  const card = document.createElement("div");
+  card.className = "home-hero-card";
+  const fallback = HERO_CARD_FALLBACKS[cardIndex % HERO_CARD_FALLBACKS.length];
+  applyRichCardBackground(card, artUrl, fallback);
+
+  const top = document.createElement("div");
+  top.className = "home-hero-top";
+
+  const artWrap = document.createElement("div");
+  artWrap.className = "home-hero-art-wrap";
+
+  const img = document.createElement("img");
+  img.className = "home-hero-art";
+  img.src = artUrl;
+  img.alt = item.title || "Podcast";
+
+  const headerMeta = document.createElement("div");
+  headerMeta.style.minWidth = "0";
+
+  const pill = document.createElement("span");
+  pill.className = "home-hero-pill";
+  pill.textContent = "Pour vous";
+
+  const podAuthor = document.createElement("div");
+  podAuthor.className = "home-hero-podcast";
+  podAuthor.textContent = item.author || "Suggestion";
+
+  headerMeta.appendChild(pill);
+  headerMeta.appendChild(podAuthor);
+  artWrap.appendChild(img);
+  artWrap.appendChild(headerMeta);
+
+  const openIcon = document.createElement("div");
+  openIcon.className = "home-hero-play-btn";
+  openIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><polyline points="9 6 15 12 9 18"></polyline></svg>';
+
+  top.appendChild(artWrap);
+  top.appendChild(openIcon);
+
+  const body = document.createElement("div");
+  body.className = "home-hero-body";
+
+  const title = document.createElement("div");
+  title.className = "home-hero-title";
+  title.textContent = item.title || "Podcast";
+
+  const desc = document.createElement("div");
+  desc.className = "home-hero-desc";
+  desc.textContent = item.reason || "Recommandation selon vos goûts";
+
+  body.appendChild(title);
+  body.appendChild(desc);
+
+  const footer = document.createElement("div");
+  footer.className = "home-hero-footer";
+
+  const track = document.createElement("div");
+  track.className = "home-hero-progress-track";
+  const fill = document.createElement("div");
+  fill.className = "home-hero-progress-fill";
+  fill.style.width = "0%";
+  track.appendChild(fill);
+
+  const timeLabel = document.createElement("span");
+  timeLabel.className = "home-hero-time";
+  timeLabel.textContent = "0 min";
+
+  footer.appendChild(track);
+  footer.appendChild(timeLabel);
+
+  card.appendChild(top);
+  card.appendChild(body);
+  card.appendChild(footer);
+
+  card.addEventListener("click", function () {
+    openAnyPodcast(item);
+  });
+
+  return card;
+}
+
+
+function renderHomeHeroRow() {
+  homeHeroRow.innerHTML = "";
+  const inProgressItems = [];
+  const nextEpisodeItems = [];
+
+  for (let i = 0; i < state.history.length; i++) {
+    const entry = state.history[i];
+    if (!entry.completed) {
+      inProgressItems.push(entry);
+    } else if (entry.next_episode) {
+      nextEpisodeItems.push(entry);
+    }
+  }
+
+  const orderedResume = inProgressItems.concat(nextEpisodeItems).slice(0, 6);
+  let cardIndex = 0;
+
+  for (let j = 0; j < orderedResume.length; j++) {
+    homeHeroRow.appendChild(createHomeHeroResumeCard(orderedResume[j], cardIndex));
+    cardIndex = cardIndex + 1;
+  }
+
+  for (let k = 0; k < state.suggestions.length; k++) {
+    homeHeroRow.appendChild(createHomeHeroSuggestionCard(state.suggestions[k], cardIndex));
+    cardIndex = cardIndex + 1;
+  }
+
+  if (homeHeroRow.children.length === 0) {
+    const emptyMsg = document.createElement("div");
+    emptyMsg.className = "muted-label";
+    emptyMsg.textContent = "Lancez un épisode pour retrouver vos reprises et recommandations ici.";
+    homeHeroRow.appendChild(emptyMsg);
+  }
+}
+
+
+function renderTopShows() {
+  topShowsSwipeRow.innerHTML = "";
+  const seenKeys = {};
+  const shows = [];
+
+  function addUniqueShow(item) {
+    if (!item || !item.title) {
+      return;
+    }
+    const key = (item.feed_url || item.title).toLowerCase();
+    if (seenKeys[key]) {
+      return;
+    }
+    seenKeys[key] = true;
+    shows.push(item);
+  }
+
+  for (let i = 0; i < state.history.length; i++) {
+    const h = state.history[i];
+    addUniqueShow({
+      title: h.podcast_title,
+      author: h.podcast_author || "",
+      artwork: h.podcast_artwork || "",
+      feed_url: h.feed_url || ""
+    });
+  }
+
+  for (let j = 0; j < state.library.length; j++) {
+    addUniqueShow(state.library[j]);
+  }
+
+  if (shows.length < 5) {
+    for (let k = 0; k < state.suggestions.length; k++) {
+      addUniqueShow(state.suggestions[k]);
+      if (shows.length >= 8) {
+        break;
+      }
+    }
+  }
+
+  const capped = shows.slice(0, 10);
+  if (capped.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "muted-label";
+    empty.textContent = "Vos émissions préférées apparaîtront ici.";
+    topShowsSwipeRow.appendChild(empty);
+    return;
+  }
+
+  for (let m = 0; m < capped.length; m++) {
+    const showItem = capped[m];
+    topShowsSwipeRow.appendChild(createPodcastSwipeCard(showItem, showItem.author || ""));
+  }
+}
+
+
 async function loadHistory() {
   const response = await fetch("/api/history");
   const data = await response.json();
   state.history = data.items || [];
-  renderHistory();
-}
-
-
-function renderHistory() {
-  historySwipeRow.innerHTML = "";
-  if (state.history.length === 0) {
-    const emptyMsg = document.createElement("div");
-    emptyMsg.className = "muted-label";
-    emptyMsg.textContent = "Lancez un épisode pour voir votre historique et la reprise rapide ici.";
-    historySwipeRow.appendChild(emptyMsg);
-    return;
-  }
-
-  for (let i = 0; i < state.history.length; i++) {
-    const entry = state.history[i];
-    const showNext = entry.completed && entry.next_episode;
-    const displayEpisode = showNext ? entry.next_episode : {
-      title: entry.episode_title,
-      audio_url: entry.audio_url,
-      artwork: entry.podcast_artwork
-    };
-    const displayStart = showNext ? 0 : entry.position_seconds;
-
-    const card = document.createElement("div");
-    card.className = "swipe-card wide";
-
-    const top = document.createElement("div");
-    top.className = "history-card-top";
-
-    const img = document.createElement("img");
-    img.src = displayEpisode.artwork || entry.podcast_artwork || "/static/icon.svg";
-    img.alt = entry.podcast_title;
-
-    const meta = document.createElement("div");
-    meta.className = "history-card-meta";
-
-    const badge = document.createElement("span");
-    badge.className = "history-badge";
-    if (showNext) {
-      badge.textContent = "Épisode suivant";
-    } else {
-      const remaining = Math.max(0, (entry.duration_seconds || 0) - (entry.position_seconds || 0));
-      const minLeft = Math.ceil(remaining / 60);
-      badge.textContent = minLeft > 0 ? "Reprendre · " + minLeft + " min" : "Reprendre";
-    }
-
-    const epTitle = document.createElement("div");
-    epTitle.className = "history-ep-title";
-    epTitle.textContent = displayEpisode.title;
-
-    const podTitle = document.createElement("div");
-    podTitle.className = "history-pod-title";
-    podTitle.textContent = entry.podcast_title;
-
-    meta.appendChild(badge);
-    meta.appendChild(epTitle);
-    meta.appendChild(podTitle);
-    top.appendChild(img);
-    top.appendChild(meta);
-    card.appendChild(top);
-
-    const track = document.createElement("div");
-    track.className = "history-progress-track";
-    const fill = document.createElement("div");
-    fill.className = "history-progress-fill";
-    let pct = 0;
-    if (!showNext && entry.duration_seconds > 0) {
-      pct = Math.min(100, Math.round((entry.position_seconds / entry.duration_seconds) * 100));
-    }
-    fill.style.width = pct + "%";
-    track.appendChild(fill);
-    card.appendChild(track);
-
-    card.addEventListener("click", function () {
-      const podObj = {
-        title: entry.podcast_title,
-        author: entry.podcast_author,
-        artwork: entry.podcast_artwork,
-        feed_url: entry.feed_url
-      };
-      playEpisode(displayEpisode, podObj, displayStart);
-    });
-
-    historySwipeRow.appendChild(card);
-  }
+  renderHomeHeroRow();
+  renderTopShows();
 }
 
 
@@ -1695,18 +1980,9 @@ async function loadSuggestions() {
     const response = await fetch("/api/suggestions");
     const data = await response.json();
     state.suggestions = data.suggestions || [];
-    renderSuggestions();
+    renderHomeHeroRow();
+    renderTopShows();
   } catch (e) {}
-}
-
-
-function renderSuggestions() {
-  suggestionsSwipeRow.innerHTML = "";
-  for (let i = 0; i < state.suggestions.length; i++) {
-    const item = state.suggestions[i];
-    const card = createPodcastSwipeCard(item, item.author || item.reason || "");
-    suggestionsSwipeRow.appendChild(card);
-  }
 }
 
 
@@ -1715,6 +1991,7 @@ async function loadLibrary() {
   const data = await response.json();
   state.library = data.items || [];
   renderLibrary();
+  renderTopShows();
 }
 
 
@@ -1738,13 +2015,92 @@ function isPodcastSaved(feedUrl) {
 }
 
 
+function renderDiscoverFeaturedRow() {
+  discoverFeaturedRow.innerHTML = "";
+  let cardCount = 0;
+
+  for (let i = 0; i < state.categories.length; i++) {
+    const cat = state.categories[i];
+    if (!cat.items || cat.items.length === 0) {
+      continue;
+    }
+    const leadItem = cat.items[0];
+    const wrapper = document.createElement("div");
+    wrapper.className = "discover-featured-item";
+
+    const eyebrow = document.createElement("div");
+    eyebrow.className = "discover-featured-eyebrow";
+    eyebrow.textContent = cat.name + " · À la une";
+
+    const hook = document.createElement("div");
+    hook.className = "discover-featured-hook";
+    hook.textContent = DISCOVER_CATEGORY_HOOKS[cat.name] || ("Découvrez les meilleurs podcasts " + cat.name + ".");
+
+    const card = document.createElement("div");
+    card.className = "discover-featured-card";
+    const fallback = HERO_CARD_FALLBACKS[cardCount % HERO_CARD_FALLBACKS.length];
+    applyRichCardBackground(card, leadItem.artwork || "", fallback);
+
+    const textCol = document.createElement("div");
+    textCol.className = "discover-featured-text";
+
+    const badge = document.createElement("span");
+    badge.className = "discover-featured-badge";
+    badge.textContent = cat.name;
+
+    const titlesWrap = document.createElement("div");
+    titlesWrap.className = "discover-featured-titles";
+
+    const title = document.createElement("div");
+    title.className = "discover-featured-title";
+    title.textContent = leadItem.title || "Podcast";
+
+    const author = document.createElement("div");
+    author.className = "discover-featured-author";
+    author.textContent = leadItem.author || "";
+
+    titlesWrap.appendChild(title);
+    titlesWrap.appendChild(author);
+    textCol.appendChild(badge);
+    textCol.appendChild(titlesWrap);
+
+    const art = document.createElement("img");
+    art.className = "discover-featured-art";
+    art.src = leadItem.artwork || "/static/icon.svg";
+    art.alt = leadItem.title || "Podcast";
+
+    card.appendChild(textCol);
+    card.appendChild(art);
+
+    wrapper.appendChild(eyebrow);
+    wrapper.appendChild(hook);
+    wrapper.appendChild(card);
+
+    wrapper.addEventListener("click", function () {
+      openAnyPodcast(leadItem);
+    });
+
+    discoverFeaturedRow.appendChild(wrapper);
+    cardCount = cardCount + 1;
+  }
+
+  if (cardCount > 0 && searchSection.classList.contains("hidden")) {
+    discoverFeaturedSection.classList.remove("hidden");
+  } else {
+    discoverFeaturedSection.classList.add("hidden");
+  }
+}
+
+
 async function loadDiscoverCategories() {
   categoriesContainer.innerHTML = '<div class="muted-label">Chargement des catégories…</div>';
+  discoverFeaturedSection.classList.add("hidden");
   try {
     const response = await fetch("/api/discover");
     const data = await response.json();
     state.categories = data.categories || [];
     state.discoverLoaded = true;
+    renderDiscoverFeaturedRow();
     renderDiscoverCategories();
   } catch (e) {
     categoriesContainer.innerHTML = '<div class="muted-label">Impossible de charger les catégories.</div>';
@@ -1789,6 +2145,9 @@ async function performSearch(query) {
   const cleaned = (query || "").trim();
   if (!cleaned) {
     searchSection.classList.add("hidden");
+    if (discoverFeaturedRow.children.length > 0) {
+      discoverFeaturedSection.classList.remove("hidden");
+    }
     return;
   }
   searchRequestCounter += 1;
@@ -1800,6 +2159,7 @@ async function performSearch(query) {
   searchAbortController = new AbortController();
 
   searchSection.classList.remove("hidden");
+  discoverFeaturedSection.classList.add("hidden");
   if (searchResultsList.children.length === 0) {
     searchResultsList.innerHTML = '<div class="muted-label">Recherche en cours…</div>';
   }
@@ -3268,6 +3628,9 @@ function setupEventListeners() {
       }
       clearSearchBtn.classList.add("hidden");
       searchSection.classList.add("hidden");
+      if (discoverFeaturedRow.children.length > 0) {
+        discoverFeaturedSection.classList.remove("hidden");
+      }
       searchResultsList.innerHTML = "";
       return;
     }
@@ -3290,6 +3653,9 @@ function setupEventListeners() {
     searchInput.value = "";
     clearSearchBtn.classList.add("hidden");
     searchSection.classList.add("hidden");
+    if (discoverFeaturedRow.children.length > 0) {
+      discoverFeaturedSection.classList.remove("hidden");
+    }
     searchResultsList.innerHTML = "";
   });
 
@@ -3302,6 +3668,9 @@ function setupEventListeners() {
       searchAbortController.abort();
     }
     searchSection.classList.add("hidden");
+    if (discoverFeaturedRow.children.length > 0) {
+      discoverFeaturedSection.classList.remove("hidden");
+    }
   });
 
   backFromDetailBtn.addEventListener("click", closePodcastDetail);
