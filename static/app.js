@@ -53,6 +53,7 @@ const ttsAudioElement = new Audio();
 ttsAudioElement.playsInline = true;
 const toastElement = document.getElementById("toast");
 const themeColorMeta = document.getElementById("theme-color-meta");
+const statusBarScrim = document.getElementById("status-bar-scrim");
 const stickyTopNav = document.getElementById("sticky-top-nav");
 const stickyNavTitle = document.getElementById("sticky-nav-title");
 
@@ -418,6 +419,17 @@ function blendRgbOverCream(r, g, b, alpha) {
 }
 
 
+function computeHexLuminance(hexColor) {
+  if (!hexColor || hexColor.charAt(0) !== "#" || hexColor.length !== 7) {
+    return 250;
+  }
+  const r = parseInt(hexColor.slice(1, 3), 16);
+  const g = parseInt(hexColor.slice(3, 5), 16);
+  const b = parseInt(hexColor.slice(5, 7), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+
 function setPageThemeColor(hexColor) {
   const color = hexColor || "#FAF9F6";
   if (themeColorMeta) {
@@ -425,6 +437,16 @@ function setPageThemeColor(hexColor) {
   }
   document.documentElement.style.backgroundColor = color;
   document.body.style.backgroundColor = color;
+  if (statusBarScrim) {
+    const lum = computeHexLuminance(color);
+    if (lum > 180) {
+      statusBarScrim.style.opacity = color === "#FAF9F6" ? "1" : "0.75";
+    } else if (lum > 120) {
+      statusBarScrim.style.opacity = "0.45";
+    } else {
+      statusBarScrim.style.opacity = "0";
+    }
+  }
 }
 
 
