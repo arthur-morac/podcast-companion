@@ -519,16 +519,15 @@ function applyDetailArtworkTheme(artworkUrl, expectedFeedUrl) {
     const r = rgb.r;
     const g = rgb.g;
     const b = rgb.b;
-    const topWash = "rgba(" + r + ", " + g + ", " + b + ", 0.38)";
-    const midWash = "rgba(" + r + ", " + g + ", " + b + ", 0.16)";
-    const glowWash = "rgba(" + r + ", " + g + ", " + b + ", 0.42)";
+    const topWash = "rgba(" + r + ", " + g + ", " + b + ", 0.44)";
+    const midWash = "rgba(" + r + ", " + g + ", " + b + ", 0.24)";
+    const lowWash = "rgba(" + r + ", " + g + ", " + b + ", 0.08)";
     detailColorBackdrop.style.background =
-      "radial-gradient(circle at 50% 130px, " + glowWash + " 0%, rgba(" + r + ", " + g + ", " + b + ", 0) 68%), " +
-      "linear-gradient(180deg, " + topWash + " 0%, " + midWash + " 58%, rgba(250, 249, 246, 0) 100%)";
+      "linear-gradient(180deg, " + topWash + " 0%, " + midWash + " 48%, " + lowWash + " 78%, rgba(250, 249, 246, 0) 100%)";
     detailColorBackdrop.style.opacity = "1";
     detailArtwork.style.boxShadow = "0 16px 36px -10px rgba(" + r + ", " + g + ", " + b + ", 0.45)";
 
-    const blended = blendRgbOverCream(r, g, b, 0.38);
+    const blended = blendRgbOverCream(r, g, b, 0.44);
     state.detailThemeColor = rgbToHex(blended.r, blended.g, blended.b);
 
     const stickyLum = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -557,11 +556,10 @@ function applyPlayerAmbientTheme(artworkUrl) {
     const g = rgb.g;
     const b = rgb.b;
     ambientBackdrop.style.background =
-      "radial-gradient(circle at 50% 24%, rgba(" + r + ", " + g + ", " + b + ", 0.32) 0%, rgba(" + r + ", " + g + ", " + b + ", 0.12) 46%, rgba(250, 249, 246, 0) 78%), " +
-      "linear-gradient(180deg, rgba(" + r + ", " + g + ", " + b + ", 0.34) 0%, rgba(" + r + ", " + g + ", " + b + ", 0.12) 34%, rgba(250, 249, 246, 0) 72%)";
+      "linear-gradient(180deg, rgba(" + r + ", " + g + ", " + b + ", 0.42) 0%, rgba(" + r + ", " + g + ", " + b + ", 0.28) 42%, rgba(" + r + ", " + g + ", " + b + ", 0.14) 76%, rgba(250, 249, 246, 0) 100%)";
     ambientBackdrop.style.opacity = "1";
 
-    const blended = blendRgbOverCream(r, g, b, 0.34);
+    const blended = blendRgbOverCream(r, g, b, 0.42);
     state.playerThemeColor = rgbToHex(blended.r, blended.g, blended.b);
     syncActiveOverlayThemeColor();
   });
@@ -2396,6 +2394,7 @@ function renderDiscoverCategories() {
       continue;
     }
     const block = document.createElement("div");
+    block.className = "discover-category-block";
 
     const header = document.createElement("div");
     header.className = "section-header";
