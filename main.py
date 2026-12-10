@@ -1,5 +1,7 @@
 import os
 from typing import List, Optional
+from urllib.parse import urlparse
+import requests
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -220,6 +222,41 @@ def get_episodes(feed_url: str = Query(..., min_length=5)):
     try:
         data = podcast_service.fetch_episodes(feed_url)
         return data
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.get("/api/artwork-proxy")
+def proxy_artwork(url: str = Query(..., min_length=8)):
+    """Proxy external podcast artwork image bytes for same-origin color extraction."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(status_code=400, detail="Invalid artwork URL")
+    try:
+        upstream = requests.get(url, timeout=8, stream=True)
+        if upstream.status_code != 200:
+            raise HTTPException(status_code=502, detail="Artwork fetch failed")
+        content_type = upstream.headers.get("Content-Type", "image/jpeg")
+        if not content_type.startswith("image/"):
+            raise HTTPException(status_code=400, detail="URL is not an image")
+        chunks = []
+        total_bytes = 0
+        max_bytes = 5 * 1024 * 1024
+        for chunk in upstream.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            total_bytes = total_bytes + len(chunk)
+            if total_bytes > max_bytes:
+                raise HTTPException(status_code=413, detail="Artwork image too large")
+            chunks.append(chunk)
+        image_bytes = b"".join(chunks)
+        return Response(
+            content=image_bytes,
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=86400"}
+        )
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 

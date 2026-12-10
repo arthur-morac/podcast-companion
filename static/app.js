@@ -19,6 +19,10 @@ const state = {
   queue: [],
   previousStack: [],
   actionTarget: null,
+  isQueueOpen: false,
+  pendingMetaHandler: null,
+  artworkColorCache: {},
+  ignorePopoverDismissUntil: 0,
   playbackRates: [1, 1.25, 1.5, 2],
   playbackRateIndex: 0,
   isSeeking: false,
@@ -68,6 +72,7 @@ const searchResultsList = document.getElementById("search-results-list");
 const categoriesContainer = document.getElementById("categories-container");
 
 const podcastDetailOverlay = document.getElementById("podcast-detail-overlay");
+const detailColorBackdrop = document.getElementById("detail-color-backdrop");
 const backFromDetailBtn = document.getElementById("back-from-detail-btn");
 const recommendPodcastBtn = document.getElementById("recommend-podcast-btn");
 const toggleSavePodcastBtn = document.getElementById("toggle-save-podcast-btn");
@@ -100,8 +105,22 @@ const iconPlay = document.getElementById("icon-play");
 const iconPause = document.getElementById("icon-pause");
 const playerMicCircleBtn = document.getElementById("player-mic-circle-btn");
 const playerWriteNoteBtn = document.getElementById("player-write-note-btn");
+const queueToggleBtn = document.getElementById("queue-toggle-btn");
+const queueCountBadge = document.getElementById("queue-count-badge");
+const queueDrawerBackdrop = document.getElementById("queue-drawer-backdrop");
+const queueDrawer = document.getElementById("queue-drawer");
+const closeQueueDrawerBtn = document.getElementById("close-queue-drawer-btn");
+const queueDrawerCount = document.getElementById("queue-drawer-count");
+const queueNowArtwork = document.getElementById("queue-now-artwork");
+const queueNowTitle = document.getElementById("queue-now-title");
+const queueNowPodcast = document.getElementById("queue-now-podcast");
 const clearQueueBtn = document.getElementById("clear-queue-btn");
 const playerQueueList = document.getElementById("player-queue-list");
+const queueTitlePopoverBackdrop = document.getElementById("queue-title-popover-backdrop");
+const queueTitlePopover = document.getElementById("queue-title-popover");
+const queuePopoverPodcast = document.getElementById("queue-popover-podcast");
+const queuePopoverTitle = document.getElementById("queue-popover-title");
+const queuePopoverMeta = document.getElementById("queue-popover-meta");
 
 const miniPlayer = document.getElementById("mini-player");
 const miniOpenPlayerArea = document.getElementById("mini-open-player-area");
@@ -260,6 +279,166 @@ function switchTab(tabName) {
 }
 
 
+function buildArtworkColorRgb(artworkUrl) {
+  return new Promise(function (resolve) {
+    if (!artworkUrl) {
+      resolve(null);
+      return;
+    }
+    if (state.artworkColorCache[artworkUrl]) {
+      resolve(state.artworkColorCache[artworkUrl]);
+      return;
+    }
+
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const size = 28;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, size, size);
+        const pixelData = ctx.getImageData(0, 0, size, size).data;
+
+        const buckets = {};
+        let bestBucketKey = "";
+        let bestScore = -1;
+        let fallbackR = 0;
+        let fallbackG = 0;
+        let fallbackB = 0;
+        let fallbackCount = 0;
+
+        for (let i = 0; i < pixelData.length; i += 4) {
+          const r = pixelData[i];
+          const g = pixelData[i + 1];
+          const b = pixelData[i + 2];
+          const a = pixelData[i + 3];
+          if (a < 180) {
+            continue;
+          }
+
+          fallbackR = fallbackR + r;
+          fallbackG = fallbackG + g;
+          fallbackB = fallbackB + b;
+          fallbackCount = fallbackCount + 1;
+
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b);
+          if (lum > 238 || lum < 18) {
+            continue;
+          }
+
+          const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+          const qr = Math.round(r / 24) * 24;
+          const qg = Math.round(g / 24) * 24;
+          const qb = Math.round(b / 24) * 24;
+          const key = qr + "," + qg + "," + qb;
+
+          if (!buckets[key]) {
+            buckets[key] = { sumR: 0, sumG: 0, sumB: 0, count: 0, weight: 0 };
+          }
+          const bucket = buckets[key];
+          bucket.sumR = bucket.sumR + r;
+          bucket.sumG = bucket.sumG + g;
+          bucket.sumB = bucket.sumB + b;
+          bucket.count = bucket.count + 1;
+          bucket.weight = bucket.weight + (0.4 + sat * 2.2);
+
+          if (bucket.weight > bestScore) {
+            bestScore = bucket.weight;
+            bestBucketKey = key;
+          }
+        }
+
+        let resultColor = null;
+        if (bestBucketKey && buckets[bestBucketKey] && buckets[bestBucketKey].count > 0) {
+          const winner = buckets[bestBucketKey];
+          resultColor = {
+            r: Math.round(winner.sumR / winner.count),
+            g: Math.round(winner.sumG / winner.count),
+            b: Math.round(winner.sumB / winner.count)
+          };
+        } else if (fallbackCount > 0) {
+          resultColor = {
+            r: Math.round(fallbackR / fallbackCount),
+            g: Math.round(fallbackG / fallbackCount),
+            b: Math.round(fallbackB / fallbackCount)
+          };
+        }
+
+        if (resultColor) {
+          state.artworkColorCache[artworkUrl] = resultColor;
+        }
+        resolve(resultColor);
+      } catch (e) {
+        resolve(null);
+      }
+    };
+    img.onerror = function () {
+      resolve(null);
+    };
+    img.src = "/api/artwork-proxy?url=" + encodeURIComponent(artworkUrl);
+  });
+}
+
+
+function applyDetailArtworkTheme(artworkUrl, expectedFeedUrl) {
+  detailColorBackdrop.style.background = "";
+  detailColorBackdrop.style.opacity = "0";
+  detailArtwork.style.boxShadow = "";
+
+  if (!artworkUrl) {
+    return;
+  }
+
+  buildArtworkColorRgb(artworkUrl).then(function (rgb) {
+    if (!rgb) {
+      return;
+    }
+    if (expectedFeedUrl && state.selectedPodcast && state.selectedPodcast.feed_url !== expectedFeedUrl) {
+      return;
+    }
+    const r = rgb.r;
+    const g = rgb.g;
+    const b = rgb.b;
+    const topWash = "rgba(" + r + ", " + g + ", " + b + ", 0.36)";
+    const midWash = "rgba(" + r + ", " + g + ", " + b + ", 0.16)";
+    const glowWash = "rgba(" + r + ", " + g + ", " + b + ", 0.42)";
+    detailColorBackdrop.style.background =
+      "radial-gradient(circle at 50% 130px, " + glowWash + " 0%, rgba(" + r + ", " + g + ", " + b + ", 0) 68%), " +
+      "linear-gradient(180deg, " + topWash + " 0%, " + midWash + " 58%, rgba(250, 249, 246, 0) 100%)";
+    detailColorBackdrop.style.opacity = "1";
+    detailArtwork.style.boxShadow = "0 16px 36px -10px rgba(" + r + ", " + g + ", " + b + ", 0.45)";
+  });
+}
+
+
+function applyPlayerAmbientTheme(artworkUrl) {
+  ambientBackdrop.style.background = "";
+  ambientBackdrop.style.opacity = "0";
+  if (!artworkUrl) {
+    return;
+  }
+  buildArtworkColorRgb(artworkUrl).then(function (rgb) {
+    if (!rgb) {
+      return;
+    }
+    const r = rgb.r;
+    const g = rgb.g;
+    const b = rgb.b;
+    ambientBackdrop.style.background =
+      "radial-gradient(circle at 50% 24%, rgba(" + r + ", " + g + ", " + b + ", 0.28) 0%, rgba(" + r + ", " + g + ", " + b + ", 0.10) 45%, rgba(250, 249, 246, 0) 78%)";
+    ambientBackdrop.style.opacity = "1";
+  });
+}
+
+
 function openFullPlayer() {
   if (!state.currentEpisode) {
     return;
@@ -268,13 +447,14 @@ function openFullPlayer() {
   playerOverlay.style.transform = "";
   playerOverlay.scrollTop = 0;
   playerOverlay.classList.remove("hidden");
-  if (state.currentPodcast && state.currentPodcast.artwork) {
-    ambientBackdrop.style.backgroundImage = 'url("' + state.currentPodcast.artwork + '")';
-  }
+  const art = state.currentEpisode.artwork || (state.currentPodcast ? state.currentPodcast.artwork : "");
+  applyPlayerAmbientTheme(art);
 }
 
 
 function closeFullPlayer() {
+  closeQueueDrawer();
+  hideQueueTitlePopover();
   playerOverlay.style.transition = "";
   playerOverlay.style.transform = "";
   playerOverlay.classList.add("hidden");
@@ -439,12 +619,23 @@ function setupNavigationSwipes() {
   attachSwipeGesture(playerOverlay, {
     direction: "down",
     threshold: 85,
-    ignoreSelector: "#progress-slider, input, button, .queue-drag-handle, .queue-list",
+    ignoreSelector: "#progress-slider, input, button, .queue-drag-handle, .queue-list, .queue-drawer",
     animateElement: playerOverlay,
     canStart: function () {
-      return !playerOverlay.classList.contains("hidden") && playerOverlay.scrollTop <= 4;
+      return !playerOverlay.classList.contains("hidden") && !state.isQueueOpen && playerOverlay.scrollTop <= 4;
     },
     onTrigger: closeFullPlayer
+  });
+
+  attachSwipeGesture(queueDrawer, {
+    direction: "down",
+    threshold: 70,
+    ignoreSelector: ".queue-drag-handle, button",
+    animateElement: queueDrawer,
+    canStart: function () {
+      return state.isQueueOpen && playerQueueList.scrollTop <= 2;
+    },
+    onTrigger: closeQueueDrawer
   });
 
   attachSwipeGesture(podcastDetailOverlay, {
@@ -579,16 +770,19 @@ function updateMediaSession() {
 
 
 function findNextEpisodeForCurrent() {
+  if (state.queue.length > 0 && state.queue[0] && state.queue[0].episode) {
+    return state.queue[0].episode;
+  }
   if (!state.currentEpisode || state.currentEpisodeList.length === 0) {
     return null;
   }
   for (let i = 0; i < state.currentEpisodeList.length; i++) {
     if (state.currentEpisodeList[i].audio_url === state.currentEpisode.audio_url) {
-      if (i > 0) {
-        return state.currentEpisodeList[i - 1];
-      }
       if (i + 1 < state.currentEpisodeList.length) {
         return state.currentEpisodeList[i + 1];
+      }
+      if (i > 0) {
+        return state.currentEpisodeList[i - 1];
       }
     }
   }
@@ -596,22 +790,26 @@ function findNextEpisodeForCurrent() {
 }
 
 
-async function syncHistoryToServer(isCompleted) {
-  if (!state.currentEpisode || !state.currentEpisode.audio_url) {
+async function syncHistoryToServer(isCompleted, snapshot) {
+  const ep = snapshot && snapshot.episode ? snapshot.episode : state.currentEpisode;
+  const pod = snapshot && snapshot.podcast ? snapshot.podcast : state.currentPodcast;
+  if (!ep || !ep.audio_url) {
     return;
   }
-  const pos = Math.floor(audioElement.currentTime || 0);
-  const dur = Number.isFinite(audioElement.duration) ? Math.floor(audioElement.duration) : 0;
+  const rawPos = snapshot && typeof snapshot.position === "number" ? snapshot.position : audioElement.currentTime;
+  const rawDur = snapshot && typeof snapshot.duration === "number" ? snapshot.duration : audioElement.duration;
+  const pos = Math.floor(rawPos || 0);
+  const dur = Number.isFinite(rawDur) ? Math.floor(rawDur) : 0;
   const completedFlag = Boolean(isCompleted) || (dur > 0 && pos / dur >= 0.95);
   const nextEp = findNextEpisodeForCurrent();
 
   const payload = {
-    audio_url: state.currentEpisode.audio_url,
-    episode_title: state.currentEpisode.title,
-    podcast_title: state.currentPodcast ? state.currentPodcast.title : "Podcast",
-    podcast_author: state.currentPodcast ? state.currentPodcast.author : "",
-    podcast_artwork: state.currentEpisode.artwork || (state.currentPodcast ? state.currentPodcast.artwork : ""),
-    feed_url: state.currentPodcast ? state.currentPodcast.feed_url : "",
+    audio_url: ep.audio_url,
+    episode_title: ep.title,
+    podcast_title: pod ? pod.title : "Podcast",
+    podcast_author: pod ? pod.author : "",
+    podcast_artwork: ep.artwork || (pod ? pod.artwork : ""),
+    feed_url: pod ? pod.feed_url : "",
     position_seconds: pos,
     duration_seconds: dur,
     completed: completedFlag,
@@ -651,14 +849,15 @@ async function saveQueue() {
 }
 
 
-async function addToQueue(episode, podcast, positionMode) {
-  const queueEntry = {
+function buildQueueEntry(episode, podcast) {
+  return {
     episode: {
       title: episode.title,
       audio_url: episode.audio_url,
       artwork: episode.artwork || (podcast ? podcast.artwork : ""),
       duration: episode.duration || "",
-      pub_date: episode.pub_date || ""
+      pub_date: episode.pub_date || "",
+      transcript_url: episode.transcript_url || ""
     },
     podcast: {
       title: podcast ? podcast.title : "Podcast",
@@ -667,6 +866,23 @@ async function addToQueue(episode, podcast, positionMode) {
       feed_url: podcast ? podcast.feed_url : ""
     }
   };
+}
+
+
+function replaceQueueWithEpisodesAfter(clickedIndex, episodeList, podcast) {
+  const nextQueue = [];
+  if (episodeList && episodeList.length > 0 && clickedIndex >= 0) {
+    for (let k = clickedIndex + 1; k < episodeList.length; k++) {
+      nextQueue.push(buildQueueEntry(episodeList[k], podcast));
+    }
+  }
+  state.queue = nextQueue;
+  saveQueue();
+}
+
+
+async function addToQueue(episode, podcast, positionMode) {
+  const queueEntry = buildQueueEntry(episode, podcast);
 
   if (positionMode === "top") {
     state.queue.unshift(queueEntry);
@@ -676,6 +892,100 @@ async function addToQueue(episode, podcast, positionMode) {
     showToast("Ajouté en fin de file");
   }
   await saveQueue();
+}
+
+
+function updateQueueNowCard() {
+  if (!state.currentEpisode) {
+    queueNowTitle.textContent = "Aucun épisode";
+    queueNowPodcast.textContent = "";
+    queueNowArtwork.src = "/static/icon.svg";
+    return;
+  }
+  const art = state.currentEpisode.artwork || (state.currentPodcast ? state.currentPodcast.artwork : "") || "/static/icon.svg";
+  queueNowArtwork.src = art;
+  queueNowTitle.textContent = state.currentEpisode.title || "Épisode";
+  queueNowPodcast.textContent = state.currentPodcast ? state.currentPodcast.title : "Podcast";
+}
+
+
+function openQueueDrawer() {
+  if (!state.currentEpisode) {
+    return;
+  }
+  state.isQueueOpen = true;
+  updateQueueNowCard();
+  queueDrawer.style.transition = "";
+  queueDrawer.style.transform = "";
+  playerQueueList.scrollTop = 0;
+  queueDrawerBackdrop.classList.remove("hidden");
+  queueToggleBtn.classList.add("active");
+  queueToggleBtn.setAttribute("aria-expanded", "true");
+}
+
+
+function closeQueueDrawer() {
+  state.isQueueOpen = false;
+  hideQueueTitlePopover();
+  queueDrawer.style.transition = "";
+  queueDrawer.style.transform = "";
+  queueDrawerBackdrop.classList.add("hidden");
+  queueToggleBtn.classList.remove("active");
+  queueToggleBtn.setAttribute("aria-expanded", "false");
+}
+
+
+function toggleQueueDrawer() {
+  if (state.isQueueOpen) {
+    closeQueueDrawer();
+  } else {
+    openQueueDrawer();
+  }
+}
+
+
+function showQueueTitlePopover(entry, anchorElement) {
+  if (!entry || !entry.episode) {
+    return;
+  }
+  queuePopoverPodcast.textContent = entry.podcast ? entry.podcast.title : "Podcast";
+  queuePopoverTitle.textContent = entry.episode.title || "";
+  const parts = [];
+  if (entry.episode.pub_date) {
+    parts.push(formatDateLabel(entry.episode.pub_date));
+  }
+  if (entry.episode.duration) {
+    parts.push(entry.episode.duration);
+  }
+  queuePopoverMeta.textContent = parts.join(" • ");
+  if (parts.length === 0) {
+    queuePopoverMeta.classList.add("hidden");
+  } else {
+    queuePopoverMeta.classList.remove("hidden");
+  }
+
+  state.ignorePopoverDismissUntil = Date.now() + 260;
+  queueTitlePopoverBackdrop.classList.remove("hidden");
+
+  if (anchorElement) {
+    const rect = anchorElement.getBoundingClientRect();
+    const popRect = queueTitlePopover.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    let targetTop = rect.top - popRect.height - 10;
+    if (targetTop < 24) {
+      targetTop = rect.bottom + 10;
+    }
+    if (targetTop + popRect.height > viewportHeight - 24) {
+      targetTop = Math.max(24, Math.floor((viewportHeight - popRect.height) / 2));
+    }
+    queueTitlePopover.style.top = targetTop + "px";
+  }
+}
+
+
+function hideQueueTitlePopover() {
+  queueTitlePopoverBackdrop.classList.add("hidden");
+  queueTitlePopover.style.top = "";
 }
 
 
@@ -735,11 +1045,23 @@ function attachQueueDragHandler(handle, row) {
 
 function renderQueue() {
   playerQueueList.innerHTML = "";
-  if (state.queue.length === 0) {
+  updateQueueNowCard();
+
+  const count = state.queue.length;
+  if (count > 0) {
+    queueCountBadge.textContent = count > 99 ? "99+" : String(count);
+    queueCountBadge.classList.remove("hidden");
+    queueDrawerCount.textContent = count === 1 ? "1 épisode" : count + " épisodes";
+  } else {
+    queueCountBadge.classList.add("hidden");
+    queueDrawerCount.textContent = "";
+  }
+
+  if (count === 0) {
     clearQueueBtn.classList.add("hidden");
     const empty = document.createElement("div");
-    empty.className = "muted-label";
-    empty.textContent = "Aucun épisode en attente. Glissez un épisode ou touchez ••• pour l'ajouter.";
+    empty.className = "queue-empty-state muted-label";
+    empty.textContent = "Aucun épisode à suivre. Glissez un épisode ou touchez ••• pour l'ajouter.";
     playerQueueList.appendChild(empty);
     return;
   }
@@ -772,17 +1094,77 @@ function renderQueue() {
     meta.appendChild(title);
     meta.appendChild(sub);
 
-    meta.addEventListener("click", async function () {
+    let pressTimer = null;
+    let pressStartX = 0;
+    let pressStartY = 0;
+    let didLongPress = false;
+
+    function clearLongPressTimer() {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      row.classList.remove("pressing");
+    }
+
+    meta.addEventListener("pointerdown", function (ev) {
+      if (ev.button && ev.button !== 0) {
+        return;
+      }
+      pressStartX = ev.clientX;
+      pressStartY = ev.clientY;
+      didLongPress = false;
+      row.classList.add("pressing");
+      pressTimer = setTimeout(function () {
+        pressTimer = null;
+        didLongPress = true;
+        row.classList.remove("pressing");
+        showQueueTitlePopover(entry, row);
+      }, 420);
+    });
+
+    meta.addEventListener("pointermove", function (ev) {
+      if (!pressTimer) {
+        return;
+      }
+      const dx = Math.abs(ev.clientX - pressStartX);
+      const dy = Math.abs(ev.clientY - pressStartY);
+      if (dx > 10 || dy > 10) {
+        clearLongPressTimer();
+      }
+    });
+
+    meta.addEventListener("pointerup", function () {
+      if (didLongPress) {
+        state.ignorePopoverDismissUntil = Date.now() + 260;
+      }
+      clearLongPressTimer();
+    });
+
+    meta.addEventListener("pointercancel", clearLongPressTimer);
+    meta.addEventListener("contextmenu", function (ev) {
+      ev.preventDefault();
+    });
+
+    meta.addEventListener("click", function () {
+      if (didLongPress) {
+        didLongPress = false;
+        return;
+      }
       const picked = state.queue.splice(i, 1)[0];
-      await saveQueue();
-      playEpisode(picked.episode, picked.podcast, 0);
+      playEpisode(picked.episode, picked.podcast, 0, undefined, {
+        keepOverlayClosed: playerOverlay.classList.contains("hidden")
+      });
+      saveQueue();
     });
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "queue-ctrl-btn";
+    removeBtn.setAttribute("aria-label", "Retirer de la file");
     removeBtn.textContent = "×";
-    removeBtn.addEventListener("click", async function () {
+    removeBtn.addEventListener("click", async function (event) {
+      event.stopPropagation();
       state.queue.splice(i, 1);
       await saveQueue();
     });
@@ -816,16 +1198,20 @@ function handlePrevTrack() {
 }
 
 
-async function handleNextTrack() {
+function handleNextTrack(options) {
+  const opts = options || {};
   if (state.queue.length > 0) {
     const nextItem = state.queue.shift();
-    await saveQueue();
     playEpisode(nextItem.episode, nextItem.podcast, 0, undefined, {
       keepOverlayClosed: playerOverlay.classList.contains("hidden")
     });
-    return;
+    saveQueue();
+    return true;
   }
-  showToast("File d'attente vide");
+  if (!opts.silentIfEmpty) {
+    showToast("File d'attente vide");
+  }
+  return false;
 }
 
 
@@ -1067,32 +1453,56 @@ function playEpisode(episode, podcast, startSeconds, episodeList, options) {
   miniPlayer.classList.remove("hidden");
 
   const targetTime = typeof startSeconds === "number" ? startSeconds : 0;
+  if (state.pendingMetaHandler) {
+    audioElement.removeEventListener("loadedmetadata", state.pendingMetaHandler);
+    state.pendingMetaHandler = null;
+  }
+
   if (audioElement.src !== episode.audio_url) {
     progressSlider.value = "0";
     updateProgressSliderFill(0);
+    currentTimeLabel.textContent = "0:00";
+    remainingTimeLabel.textContent = "-0:00";
     audioElement.src = episode.audio_url;
-    audioElement.addEventListener("loadedmetadata", function onMeta() {
+    audioElement.load();
+    audioElement.playbackRate = state.playbackRates[state.playbackRateIndex];
+
+    const onMeta = function () {
       audioElement.removeEventListener("loadedmetadata", onMeta);
-      if (targetTime > 0 && targetTime < audioElement.duration) {
+      if (state.pendingMetaHandler === onMeta) {
+        state.pendingMetaHandler = null;
+      }
+      if (targetTime > 0 && Number.isFinite(audioElement.duration) && targetTime < audioElement.duration) {
         audioElement.currentTime = targetTime;
         const pct = (targetTime / audioElement.duration) * 100;
         progressSlider.value = String(pct);
         updateProgressSliderFill(pct);
       }
       audioElement.playbackRate = state.playbackRates[state.playbackRateIndex];
-      audioElement.play().catch(function () {
-        showToast("Appuyez sur Lecture pour démarrer");
-      });
+      if (audioElement.paused) {
+        audioElement.play().catch(function () {
+          showToast("Appuyez sur Lecture pour démarrer");
+        });
+      }
       syncHistoryToServer(false);
-    });
+    };
+    state.pendingMetaHandler = onMeta;
+    audioElement.addEventListener("loadedmetadata", onMeta);
+
+    const playPromise = audioElement.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(function () {});
+    }
   } else {
     if (typeof startSeconds === "number") {
       audioElement.currentTime = startSeconds;
     }
+    audioElement.playbackRate = state.playbackRates[state.playbackRateIndex];
     audioElement.play().catch(function () {});
     syncHistoryToServer(false);
   }
 
+  applyPlayerAmbientTheme(artworkUrl);
   updateMediaSession();
   updatePlayButtonsUI();
   renderEpisodesList();
@@ -1464,6 +1874,7 @@ async function openPodcastDetail(podcast) {
   podcastDetailOverlay.classList.remove("hidden");
 
   detailArtwork.src = podcast.artwork || "/static/apple-touch-icon.png";
+  applyDetailArtworkTheme(podcast.artwork || "", podcast.feed_url);
   detailTitle.textContent = podcast.title || "Podcast";
   detailAuthor.textContent = podcast.author || "";
   detailDescription.classList.remove("expanded");
@@ -1482,6 +1893,7 @@ async function openPodcastDetail(podcast) {
       if (!podcast.artwork && data.podcast.artwork) {
         podcast.artwork = data.podcast.artwork;
         detailArtwork.src = data.podcast.artwork;
+        applyDetailArtworkTheme(data.podcast.artwork, podcast.feed_url);
       }
       const descText = (data.podcast.description || "").trim();
       detailDescription.textContent = descText;
@@ -1661,6 +2073,7 @@ function renderEpisodesList() {
         didSwipe = false;
         return;
       }
+      replaceQueueWithEpisodesAfter(i, state.selectedEpisodes, state.selectedPodcast);
       playEpisode(ep, state.selectedPodcast, undefined, state.selectedEpisodes);
     });
 
@@ -3003,6 +3416,7 @@ function setupEventListeners() {
 
   playLatestBtn.addEventListener("click", function () {
     if (state.selectedEpisodes.length > 0) {
+      replaceQueueWithEpisodesAfter(0, state.selectedEpisodes, state.selectedPodcast);
       playEpisode(state.selectedEpisodes[0], state.selectedPodcast, undefined, state.selectedEpisodes);
     }
   });
@@ -3048,7 +3462,25 @@ function setupEventListeners() {
     seekRelative(15);
   });
 
-  nextBtn.addEventListener("click", handleNextTrack);
+  nextBtn.addEventListener("click", function () {
+    handleNextTrack({ silentIfEmpty: false });
+  });
+
+  queueToggleBtn.addEventListener("click", toggleQueueDrawer);
+  closeQueueDrawerBtn.addEventListener("click", closeQueueDrawer);
+
+  queueDrawerBackdrop.addEventListener("click", function (event) {
+    if (event.target === queueDrawerBackdrop) {
+      closeQueueDrawer();
+    }
+  });
+
+  queueTitlePopoverBackdrop.addEventListener("click", function () {
+    if (Date.now() < state.ignorePopoverDismissUntil) {
+      return;
+    }
+    hideQueueTitlePopover();
+  });
 
   clearQueueBtn.addEventListener("click", async function () {
     state.queue = [];
@@ -3132,12 +3564,18 @@ function setupEventListeners() {
     updatePlayButtonsUI();
     syncHistoryToServer(false);
   });
-  audioElement.addEventListener("ended", async function () {
+  audioElement.addEventListener("ended", function () {
+    const completedSnapshot = {
+      episode: state.currentEpisode,
+      podcast: state.currentPodcast,
+      position: Math.floor(audioElement.duration || audioElement.currentTime || 0),
+      duration: Math.floor(audioElement.duration || 0)
+    };
     updatePlayButtonsUI();
-    await syncHistoryToServer(true);
     if (state.queue.length > 0) {
-      await handleNextTrack();
+      handleNextTrack({ silentIfEmpty: true });
     }
+    syncHistoryToServer(true, completedSnapshot);
   });
 
   playerMicCircleBtn.addEventListener("click", startInstantVoiceCapture);

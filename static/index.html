@@ -15,7 +15,7 @@
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png?v=2" />
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png?v=2" />
-  <link rel="stylesheet" href="/static/style.css?v=21" />
+  <link rel="stylesheet" href="/static/style.css?v=22" />
 </head>
 <body>
   <div id="app-shell">
@@ -132,6 +132,7 @@
 
     <!-- Shared Podcast Detail Overlay -->
     <div id="podcast-detail-overlay" class="detail-overlay hidden">
+      <div id="detail-color-backdrop" class="detail-color-backdrop" aria-hidden="true"></div>
       <div class="detail-overlay-inner">
         <div class="detail-nav">
           <button id="back-from-detail-btn" type="button" class="back-btn">
@@ -222,7 +223,13 @@
             </svg>
           </button>
 
-          <button id="rewind-btn" type="button" class="skip-pill-btn" aria-label="Reculer de 15 secondes">-15s</button>
+          <button id="rewind-btn" type="button" class="skip-circle-btn" aria-label="Reculer de 15 secondes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3.3-6.95"></path>
+              <polyline points="3 3 3 8 8 8"></polyline>
+            </svg>
+            <span>15</span>
+          </button>
 
           <button id="play-pause-btn" type="button" class="main-play-btn" aria-label="Lecture ou pause">
             <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor">
@@ -234,7 +241,13 @@
             </svg>
           </button>
 
-          <button id="forward-btn" type="button" class="skip-pill-btn" aria-label="Avancer de 15 secondes">+15s</button>
+          <button id="forward-btn" type="button" class="skip-circle-btn" aria-label="Avancer de 15 secondes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-3.3-6.95"></path>
+              <polyline points="21 3 21 8 16 8"></polyline>
+            </svg>
+            <span>15</span>
+          </button>
 
           <button id="next-btn" type="button" class="track-nav-btn" aria-label="Épisode suivant">
             <svg viewBox="0 0 24 24" fill="currentColor">
@@ -255,7 +268,9 @@
             </svg>
           </button>
           <span class="mic-caption">Appuyez pour poser une question ou dicter une note</span>
+        </div>
 
+        <div class="player-bottom-bar">
           <button id="player-write-note-btn" type="button" class="written-note-ribbon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 20h9"></path>
@@ -263,15 +278,56 @@
             </svg>
             <span>Prendre une note à l'écrit</span>
           </button>
-        </div>
 
-        <div id="queue-section" class="queue-section">
-          <div class="section-header">
-            <h3>File d'attente</h3>
+          <button id="queue-toggle-btn" type="button" class="queue-toggle-btn" aria-label="File d'attente" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+            <span id="queue-count-badge" class="queue-count-badge hidden">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Apple Music-style Queue Drawer -->
+      <div id="queue-drawer-backdrop" class="queue-drawer-backdrop hidden">
+        <div id="queue-drawer" class="queue-drawer" role="dialog" aria-modal="true" aria-label="File d'attente">
+          <div class="queue-drawer-handle" aria-hidden="true"></div>
+
+          <div class="queue-drawer-now">
+            <img id="queue-now-artwork" class="queue-now-artwork" src="" alt="" />
+            <div class="queue-now-meta">
+              <div class="queue-now-label">En cours de lecture</div>
+              <div id="queue-now-title" class="queue-now-title"></div>
+              <div id="queue-now-podcast" class="queue-now-podcast"></div>
+            </div>
+            <button id="close-queue-drawer-btn" type="button" class="queue-drawer-close-btn" aria-label="Fermer la file d'attente">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div class="queue-drawer-header">
+            <div class="queue-drawer-title-wrap">
+              <h3>À suivre</h3>
+              <span id="queue-drawer-count" class="muted-label"></span>
+            </div>
             <button id="clear-queue-btn" type="button" class="text-action-btn hidden">Vider</button>
           </div>
+
           <div id="player-queue-list" class="queue-list"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- Queue Long-Press Full Title Popover -->
+    <div id="queue-title-popover-backdrop" class="queue-popover-backdrop hidden">
+      <div id="queue-title-popover" class="queue-title-popover" role="dialog" aria-modal="true">
+        <div id="queue-popover-podcast" class="queue-popover-podcast"></div>
+        <div id="queue-popover-title" class="queue-popover-title"></div>
+        <div id="queue-popover-meta" class="queue-popover-meta"></div>
       </div>
     </div>
 
@@ -459,6 +515,6 @@
   <div id="toast" class="toast hidden"></div>
   <audio id="audio-element" preload="metadata" playsinline></audio>
 
-  <script src="/static/app.js?v=21"></script>
+  <script src="/static/app.js?v=22"></script>
 </body>
 </html>
