@@ -24,6 +24,9 @@ const state = {
   pendingMetaHandler: null,
   artworkColorCache: {},
   detailThemeColor: "#FAF9F6",
+  detailStickyBg: "rgba(250, 249, 246, 0.94)",
+  detailStickyHex: "#FAF9F6",
+  detailStickyIsDark: false,
   playerThemeColor: "#FAF9F6",
   ignorePopoverDismissUntil: 0,
   playbackRates: [1, 1.25, 1.5, 2],
@@ -80,6 +83,8 @@ const categoriesContainer = document.getElementById("categories-container");
 
 const podcastDetailOverlay = document.getElementById("podcast-detail-overlay");
 const detailColorBackdrop = document.getElementById("detail-color-backdrop");
+const detailStickyHeader = document.getElementById("detail-sticky-header");
+const detailStickyTitle = document.getElementById("detail-sticky-title");
 const backFromDetailBtn = document.getElementById("back-from-detail-btn");
 const recommendPodcastBtn = document.getElementById("recommend-podcast-btn");
 const toggleSavePodcastBtn = document.getElementById("toggle-save-podcast-btn");
@@ -456,7 +461,9 @@ function syncActiveOverlayThemeColor() {
     return;
   }
   if (!podcastDetailOverlay.classList.contains("hidden")) {
-    if (podcastDetailOverlay.scrollTop > 220) {
+    if (detailStickyHeader && detailStickyHeader.classList.contains("scrolled")) {
+      setPageThemeColor(state.detailStickyHex || "#FAF9F6");
+    } else if (podcastDetailOverlay.scrollTop > 220) {
       setPageThemeColor("#FAF9F6");
     } else {
       setPageThemeColor(state.detailThemeColor || "#FAF9F6");
@@ -467,12 +474,36 @@ function syncActiveOverlayThemeColor() {
 }
 
 
+function updateDetailStickyHeader() {
+  if (!detailStickyHeader || podcastDetailOverlay.classList.contains("hidden")) {
+    return;
+  }
+  const headerRect = detailStickyHeader.getBoundingClientRect();
+  const titleRect = detailTitle.getBoundingClientRect();
+  const isScrolled = podcastDetailOverlay.scrollTop > 10 && titleRect.bottom <= headerRect.bottom + 4;
+
+  if (isScrolled) {
+    detailStickyHeader.classList.add("scrolled");
+    detailStickyHeader.style.backgroundColor = state.detailStickyBg;
+    detailStickyHeader.classList.toggle("light-text", state.detailStickyIsDark);
+    detailStickyHeader.classList.toggle("dark-text", !state.detailStickyIsDark);
+  } else {
+    detailStickyHeader.classList.remove("scrolled", "light-text", "dark-text");
+    detailStickyHeader.style.backgroundColor = "";
+  }
+  syncActiveOverlayThemeColor();
+}
+
+
 function applyDetailArtworkTheme(artworkUrl, expectedFeedUrl) {
   detailColorBackdrop.style.background = "";
   detailColorBackdrop.style.opacity = "0";
   detailArtwork.style.boxShadow = "";
   state.detailThemeColor = "#FAF9F6";
-  syncActiveOverlayThemeColor();
+  state.detailStickyBg = "rgba(250, 249, 246, 0.94)";
+  state.detailStickyHex = "#FAF9F6";
+  state.detailStickyIsDark = false;
+  updateDetailStickyHeader();
 
   if (!artworkUrl) {
     return;
@@ -499,7 +530,12 @@ function applyDetailArtworkTheme(artworkUrl, expectedFeedUrl) {
 
     const blended = blendRgbOverCream(r, g, b, 0.38);
     state.detailThemeColor = rgbToHex(blended.r, blended.g, blended.b);
-    syncActiveOverlayThemeColor();
+
+    const stickyLum = 0.299 * r + 0.587 * g + 0.114 * b;
+    state.detailStickyBg = "rgba(" + r + ", " + g + ", " + b + ", 0.92)";
+    state.detailStickyHex = rgbToHex(r, g, b);
+    state.detailStickyIsDark = stickyLum < 165;
+    updateDetailStickyHeader();
   });
 }
 
@@ -1849,8 +1885,11 @@ async function openAnyPodcast(item) {
   podcastDetailOverlay.classList.remove("hidden");
 
   detailArtwork.src = item.artwork || "/static/apple-touch-icon.png";
-  applyDetailArtworkTheme(item.artwork || "", "");
   detailTitle.textContent = item.title || "Podcast";
+  detailStickyTitle.textContent = item.title || "Podcast";
+  detailStickyHeader.classList.remove("scrolled", "light-text", "dark-text");
+  detailStickyHeader.style.backgroundColor = "";
+  applyDetailArtworkTheme(item.artwork || "", "");
   detailAuthor.textContent = item.author || "";
   detailDescription.classList.remove("expanded");
   detailDescription.textContent = "Chargement des épisodes…";
@@ -2475,8 +2514,11 @@ async function openPodcastDetail(podcast) {
   podcastDetailOverlay.classList.remove("hidden");
 
   detailArtwork.src = podcast.artwork || "/static/apple-touch-icon.png";
-  applyDetailArtworkTheme(podcast.artwork || "", podcast.feed_url);
   detailTitle.textContent = podcast.title || "Podcast";
+  detailStickyTitle.textContent = podcast.title || "Podcast";
+  detailStickyHeader.classList.remove("scrolled", "light-text", "dark-text");
+  detailStickyHeader.style.backgroundColor = "";
+  applyDetailArtworkTheme(podcast.artwork || "", podcast.feed_url);
   detailAuthor.textContent = podcast.author || "";
   detailDescription.classList.remove("expanded");
   detailDescription.textContent = "Chargement des épisodes…";
@@ -2491,6 +2533,10 @@ async function openPodcastDetail(podcast) {
     const response = await fetch(url);
     const data = await response.json();
     if (data.podcast) {
+      if (data.podcast.title) {
+        detailTitle.textContent = data.podcast.title;
+        detailStickyTitle.textContent = data.podcast.title;
+      }
       if (!podcast.artwork && data.podcast.artwork) {
         podcast.artwork = data.podcast.artwork;
         detailArtwork.src = data.podcast.artwork;
@@ -3835,7 +3881,10 @@ function openRecommendSheet(podcastObj) {
 function setupEventListeners() {
   window.addEventListener("scroll", updateStickyNav, { passive: true });
   document.addEventListener("scroll", updateStickyNav, { passive: true });
-  podcastDetailOverlay.addEventListener("scroll", syncActiveOverlayThemeColor, { passive: true });
+  podcastDetailOverlay.addEventListener("scroll", updateDetailStickyHeader, { passive: true });
+  detailStickyTitle.addEventListener("click", function () {
+    podcastDetailOverlay.scrollTo({ top: 0, behavior: "smooth" });
+  });
   stickyTopNav.addEventListener("click", function () {
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
